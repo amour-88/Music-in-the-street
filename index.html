@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="description" content="Afinador, contador de pases y caja para tocar en la calle.">
+  <title>Calle</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/tuner.css">
+  <link rel="stylesheet" href="css/play.css">
+  <link rel="stylesheet" href="css/caja.css">
+  <link rel="stylesheet" href="css/datos.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 class="topbar-title" id="topbar-title">Tocar</h1>
+      <span class="topbar-clock" id="topbar-clock" hidden aria-label="Tiempo de sesión"></span>
+    </div>
+    <div class="topbar-right">
+    <button class="icon-btn theme-btn" id="btn-theme" aria-label="Cambiar a modo sol">☀</button>
+    <button class="icon-btn" id="btn-settings" aria-label="Ajustes">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm7.43-2.53a7.8 7.8 0 0 0 0-1.94l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.61-.22l-2.49 1a7.3 7.3 0 0 0-1.68-.97l-.38-2.65A.5.5 0 0 0 14 2h-4a.5.5 0 0 0-.5.42l-.38 2.65a7.3 7.3 0 0 0-1.68.97l-2.49-1a.5.5 0 0 0-.61.22l-2 3.46a.5.5 0 0 0 .12.64l2.11 1.65a7.8 7.8 0 0 0 0 1.94L2.46 14.6a.5.5 0 0 0-.12.64l2 3.46c.13.22.39.3.61.22l2.49-1c.52.4 1.08.72 1.68.97l.38 2.65c.05.24.25.42.5.42h4c.25 0 .45-.18.5-.42l.38-2.65a7.3 7.3 0 0 0 1.68-.97l2.49 1c.22.08.48 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.63Z"/></svg>
+    </button>
+    </div>
+  </header>
+
+  <main id="views">
+    <section class="view" id="view-tocar" data-tab="tocar">
+      <div id="tuner-slot"></div>
+      <div id="play-slot"></div>
+    </section>
+    <section class="view" id="view-pases" data-tab="pases" hidden></section>
+    <section class="view" id="view-caja" data-tab="caja" hidden></section>
+    <section class="view" id="view-datos" data-tab="datos" hidden></section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Secciones">
+    <button class="tab" data-tab="tocar" aria-label="Tocar" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+      <span>Tocar</span>
+    </button>
+    <button class="tab" data-tab="pases" aria-label="Pases">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg>
+      <span>Pases</span>
+    </button>
+    <button class="tab" data-tab="caja" aria-label="Caja">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h18v12H3V6Zm2 2v8h14V8H5Zm7 1.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z"/></svg>
+      <span>Caja</span>
+    </button>
+    <button class="tab" data-tab="datos" aria-label="Datos">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V10h3v10H4Zm6.5 0V4h3v16h-3ZM17 20v-7h3v7h-3Z"/></svg>
+      <span>Datos</span>
+    </button>
+  </nav>
+
+  <div id="toast-root" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

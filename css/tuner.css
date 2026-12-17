@@ -1,0 +1,134 @@
+/* Afinador: panel compacto encima del contador (pantalla Tocar).
+   Plegado: una fila de 56 px. Desplegado y encendido: ~165 px en total. */
+
+.tuner {
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  margin-bottom: var(--gap);
+  overflow: hidden;
+}
+
+/* ---------- Cabecera (siempre visible) ---------- */
+.tuner-head {
+  display: flex; align-items: center; gap: 6px;
+  min-height: 56px; padding: 0 4px 0 0;
+}
+.tuner-fold {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  min-height: 56px; padding: 0 8px 0 12px;
+  background: none; border: 0; text-align: left;
+  font-weight: 800; font-size: 19px;
+}
+.tuner-chev { display: inline-block; width: 18px; color: var(--muted); font-size: 22px; transition: transform .15s; }
+.tuner.open .tuner-chev { transform: rotate(90deg); }
+.tuner-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tuner-mode { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.tuner-mode-btn {
+  min-width: 52px; min-height: 44px; padding: 0 8px;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--muted); font-weight: 800; font-size: 17px;
+}
+.tuner-mode-btn.on { background: var(--accent); color: var(--accent-ink); }
+
+.tuner-power {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 56px; min-height: 48px; padding: 0 12px;
+  border: 2px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text);
+  font-weight: 800; font-size: 17px;
+}
+.tuner-power-ico { display: inline-flex; }
+.tuner-power.is-on { background: var(--ok); border-color: var(--ok); color: var(--bill-ink); }
+.tuner-power:active, .tuner-mode-btn:active, .tuner-fold:active { filter: brightness(1.15); }
+.tuner-power:active { transform: scale(.96); }
+
+@media (max-width: 400px) {
+  .tuner.open .tuner-power-txt { display: none; }
+  .tuner.open .tuner-power { width: 56px; padding: 0; }
+}
+
+/* ---------- Cuerpo ---------- */
+.tuner-body { padding: 0 12px 10px; }
+
+.tuner-msg { margin: 2px 0 4px; color: var(--muted); font-size: 17px; }
+.tuner-msg.err { color: var(--danger); font-weight: 700; }
+
+.tuner-readout {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px;
+  height: 64px;
+}
+.tuner-note {
+  display: flex; align-items: baseline; min-width: 104px;
+  font-weight: 900; line-height: 1; color: var(--text);
+  transition: color .12s;
+}
+.tuner-name { font-size: 54px; letter-spacing: -.02em; }
+.tuner-oct { font-size: 24px; margin-left: 2px; color: var(--muted); font-weight: 800; }
+
+.tuner-info { text-align: right; min-width: 0; line-height: 1.15; }
+.tuner-cents { font-size: 26px; font-weight: 900; color: var(--warn); }
+.tuner-hz, .tuner-other {
+  font-size: 15px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tuner-other { font-size: 14px; }
+
+/* Barra −50 .. +50 con aguja */
+.tuner-meter {
+  position: relative; height: 30px; margin-top: 4px;
+  border-radius: 8px; background: var(--surface-2);
+}
+.tuner-zone {
+  position: absolute; top: 0; bottom: 0; left: 45%; width: 10%;
+  background: var(--ok); opacity: .28; border-radius: 4px;
+}
+.tuner-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--border); }
+.tuner-tick.t-50 { left: 0; margin-left: 0; }
+.tuner-tick.t-25 { left: 25%; }
+.tuner-tick.t0 { left: 50%; background: var(--text); opacity: .6; }
+.tuner-tick.t25 { left: 75%; }
+.tuner-tick.t50 { left: 100%; margin-left: -2px; }
+.tuner-lbl {
+  position: absolute; bottom: 1px; font-size: 12px; font-weight: 700; color: var(--muted);
+  pointer-events: none;
+}
+.tuner-lbl.l-50 { left: 5px; }
+.tuner-lbl.l0 { left: 50%; transform: translateX(4px); }
+.tuner-lbl.l50 { right: 5px; }
+.tuner-needle {
+  position: absolute; top: -2px; bottom: -2px; left: 50%;
+  width: 6px; margin-left: -3px; border-radius: 3px;
+  background: var(--warn);
+  box-shadow: 0 0 0 2px var(--surface);
+  transition: left .09s linear, background .12s;
+  opacity: 0;
+}
+
+/* Sonando */
+.tuner.sounding .tuner-needle { opacity: 1; }
+.tuner:not(.sounding) .tuner-name { color: var(--muted); }
+.tuner:not(.sounding) .tuner-hz { color: var(--muted); }
+
+/* Afinado (|cents| ≤ 5): todo en verde */
+.tuner.intune .tuner-note,
+.tuner.intune .tuner-cents { color: var(--ok); }
+.tuner.intune .tuner-needle { background: var(--ok); }
+.tuner.intune .tuner-zone { opacity: .6; }
+.tuner.intune { border-color: var(--ok); }
+
+/* Nota retenida tras dejar de sonar */
+.tuner.held .tuner-readout, .tuner.held .tuner-needle { opacity: .5; }
+.tuner.held { border-color: var(--surface-2); }
+
+/* Modo sol: bordes y aguja más marcados */
+:root[data-theme="light"] .tuner { border: 2px solid var(--border); }
+:root[data-theme="light"] .tuner.intune { border-color: var(--ok); }
+:root[data-theme="light"] .tuner-needle { box-shadow: 0 0 0 2px #fff; }
+:root[data-theme="light"] .tuner-zone { opacity: .35; }
+:root[data-theme="light"] .tuner.intune .tuner-zone { opacity: .7; }
+
+/* Ajustes */
+.tuner-set-row { flex-wrap: wrap; }

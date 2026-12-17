@@ -1,0 +1,44 @@
+// Service worker: guarda la app para que funcione sin conexión.
+// Al cambiar cualquier archivo de la app, sube VERSION para que el móvil se actualice.
+const VERSION = 'calle-v6';
+const ASSETS = [
+  './', 'index.html', 'manifest.webmanifest',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
+  'css/base.css', 'css/tuner.css', 'css/play.css', 'css/caja.css', 'css/datos.css',
+  'js/app.js', 'js/bus.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/settings.js',
+  'js/tuner.js', 'js/pitch.js',
+  'js/play.js', 'js/session.js', 'js/places.js', 'js/notes.js', 'js/editors.js', 'js/passes.js', 'js/repertoire.js',
+  'js/caja.js', 'js/calendar.js',
+  'js/stats.js', 'js/auto.js', 'js/export.js', 'js/xlsx.js', 'js/datos.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Primero la caché (rápido y sin conexión); por detrás se actualiza desde la red.
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith(
+    caches.open(VERSION).then(async (cache) => {
+      const cached = await cache.match(req, { ignoreSearch: true });
+      const net = fetch(req).then((res) => {
+        if (res && res.ok) cache.put(req, res.clone());
+        return res;
+      }).catch(() => null);
+      if (cached) { e.waitUntil(net); return cached; }
+      const res = await net;
+      if (res) return res;
+      if (req.mode === 'navigate') return cache.match('index.html');
+      return new Response('', { status: 504 });
+    }),
+  );
+});

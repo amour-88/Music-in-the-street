@@ -1,0 +1,130 @@
+# Arquitectura de la app "Calle"
+
+Nota técnica para quien programe la app (Claude). La especificación de qué hace la app está en "Especificación de la app.md", en la carpeta de arriba: esa nota manda.
+
+## Principios
+
+- Web app instalable (PWA): HTML, CSS y JavaScript con módulos ES, sin librerías externas ni paso de compilación.
+	
+- Todo en IndexedDB (base "calle"), sin servidor. Funciona sin conexión gracias a sw.js.
+	
+- Interfaz en español de España, de tú. Pensada para una mano: botones de 56 px como mínimo, alto contraste, modo oscuro (por defecto) y modo sol.
+	
+- Probar en local con el servidor "calle" de .claude/launch.json (python3 -m http.server 8765, sirve app/).
+
+## Archivos
+
+| Archivo | Bloque | Qué hace |
+| --- | --- | --- |
+| index.html | base | Estructura: barra de arriba, cuatro vistas, barra de pestañas |
+| sw.js | base | Caché sin conexión. Lista ASSETS: todo archivo nuevo va aquí. Subir VERSION en cada cambio |
+| js/app.js | base | Arranque, pestañas, pantalla encendida con sesión abierta, cronómetro de sesión y botón ☀/🌙 en la barra de arriba |
+| js/bus.js | base | Eventos: on(tipo, fn), emit(tipo, dato) |
+| js/db.js | base | IndexedDB, ajustes (getPrefs/setPrefs), datos iniciales, consultas comunes |
+| js/model.js | base | Reglas puras: personas, franjas, totales de caja, sitios, numeración, horas tocadas (playedMs, manualMsOf) y medias por hora (rate, MIN_RATE_MS) |
+| js/ui.js | base | h(), formatos, hojas, avisos, vibración, stepper, toggle, segmented |
+| js/settings.js | base | Hoja de Ajustes; cada bloque registra su sección |
+| css/base.css | base | Colores, botones, formularios, hojas |
+| js/tuner.js, js/pitch.js, css/tuner.css | Afinador | Afinador cromático |
+| js/play.js, js/session.js, js/places.js, js/notes.js, js/editors.js, js/passes.js, js/repertoire.js, css/play.css | Tocar | Pases, sesiones, sitios, notas, editores, pestaña Pases, repertorio |
+| js/caja.js, js/calendar.js, css/caja.css | Caja | Recuento, calendario, resumen del día |
+| js/stats.js, js/auto.js, js/export.js, js/xlsx.js, js/datos.js, css/datos.css | Datos | Estadísticas, modo automático, Excel, copia de seguridad |
+| test/*.mjs | todos | Pruebas con node |
+
+## Modelo de datos (IndexedDB)
+
+Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos enteros.
+
+### songs
+
+`{id, name, order, versions:[{id, name, durationSec}], activeVersionId, isOpener, isCloser, archived}`
+
+- archived: canción quitada del repertorio sin perder sus pases.
+
+### passes
+
+`{id, sessionId, songId, songName, versionId, versionName, durationSec, marginSec, startedAt, endedAt, coins, bills, origin, position, prevSongId, prevSongName, placeId, note}`
+
+- songName, versionName y durationSec son copias del momento de tocar: no cambian si luego edito la canción.
+	
+- origin: 'auto' (propuesta del modo automático), 'manual' (elegida por mí) o 'request' (petición).
+	
+- position: 1, 2, 3… dentro de la sesión. prevSongId/prevSongName: la canción tocada justo antes en la sesión (null si es la primera).
+	
+- personas = coins + bills (model.people). Los pases con 0 personas también se guardan.
+	
+- La numeración #1, #2… por día se calcula al mostrar (model.dayNumbers), no se guarda.
+	
+- Índices: sessionId, startedAt, songId.
+
+### sessions
+
+`{id, startedAt, endedAt, slot, placeId, autoOpened}`
+
+- endedAt null = sesión en marcha (solo una abierta a la vez). slot: 'mañana' | 'tarde' | 'noche' (model.slotFor).
+	
+- placeId: sitio al empezar. Cada pase y cada nota guardan su propio placeId (cambio de sitio a mitad).
+	
+- Se cierra sola tras prefs.autoCloseMin (45) minutos sin pases: endedAt = fin del último pase.
+
+### places
+
+`{id, name, parentId, level, lat, lng, uses, lastUsedAt}`
+
+- level 1 = ciudad (parentId null), 2 = calle o zona, 3 = punto exacto. Un pase puede apuntar a un sitio de nivel 2 o 3.
+
+### notes
+
+`{id, at, sessionId, placeId, text, tags:[]}`
+
+### counts (caja)
+
+`{id, date:'YYYY-MM-DD', sessionId, slot, manualHours, units:{5000:n, 2000:n, …, 1:n}, manualTotalCents, note, photo, createdAt}`
+
+- units: unidades por billete o moneda, en céntimos (model.DENOMS). Total con model.countTotals.
+	
+- manualTotalCents: solo si se mete el total sin desglose (días pasados de las hojas).
+	
+- manualHours: horas tocadas cuando no hay sesión registrada.
+	
+- photo: Blob (imagen) o null.
+
+### kv
+
+`{key, value}`: 'prefs' (ajustes, ver DEFAULT_PREFS en db.js), 'seeded', 'activePass' (pase en marcha, para no perderlo si se cierra la app), 'currentPlaceId' (sitio elegido ahora), 'autoClosing' (id de la sesión en la que he pulsado "Ir al cierre" en modo automático).
+
+- prefs.auto.closeWindowMin (por defecto 10 si no existe): en modo automático, minutos antes del final de la franja habitual en que empieza el cierre con las canciones "para el final".
+
+## Pase en marcha (kv 'activePass')
+
+`{sessionId, songId, songName, versionId, versionName, durationSec, marginSec, startedAt, endsAt, coins, bills, origin, position, prevSongId, prevSongName, placeId, log:[{t, kind:'coin'|'bill'}]}`
+
+- Al parar o al llegar a cero se convierte en un registro de passes y se borra 'activePass'.
+	
+- session.saveActivePass es idempotente: si ya hay un pase de esa sesión con la misma canción y hora de inicio no lo duplica, y solo borra 'activePass' si sigue siendo ese pase. session.startSession no abre dos sesiones aunque se llame dos veces seguidas. repointPlace también cambia el sitio del pase en marcha.
+
+## Contratos entre bloques
+
+- Montaje: cada vista exporta mountX(el), se llama una vez al abrir su pestaña y se redibuja sola escuchando on('change', …) y on('prefs', …).
+	
+- auto.js: `proposeNext({sessionId, skip}) -> Promise<songId|null>`. La usa play.js.
+	
+- editors.js: `openPassEditor(passId)`, `openNoteEditor(noteId | null, {sessionId, placeId})`, `openSessionEditor(sessionId)`. Las usan Pases, Caja y Tocar.
+	
+- places.js: `openPlacePicker({onPick})`, `getCurrentPlaceId()`.
+	
+- session.js: `getCurrentSession()`, `startSession()`, `endSession()`, `ensureSessionForPass()`, `checkAutoClose()`.
+	
+- Exportaciones de más (bloque Tocar): session.js también saveActivePass, finalizeActivePass, renumberSession, repointPlace; places.js también suggestNearbyPlace, getPlacesMap, setCurrentPlaceId. caja.js: openCountEditor, openPhotoViewer, countsOfSession; calendar.js: openDaySheet.
+	
+- stats.js y la lógica de auto.js no importan ui.js de forma estática (ui.js usa window al cargar): así se prueban en node. La presentación de estadísticas está en datos.js.
+	
+- Horas tocadas = duración de sesiones + manualHours de recuentos sin sesión (model.playedMs / manualMsOf), igual en Caja, calendario y Datos. Todo lo "por hora" (€/h, personas/h) usa model.rate(valor, ms): null con menos de 15 min (MIN_RATE_MS), y se muestra "–".
+	
+- session.js `overlapsOther(sesión, sesiones)`: el editor de sesión no guarda si se solapa con otra o si el fin es anterior al inicio (tampoco el de pase).
+	
+- settings.js: `registerSettingsSection({id, title, order, render(el)})`. Orden: 10 Repertorio, 20 Pases y sesiones, 30 Afinador, 40 Notas, 50 Modo automático, 60 Sitios, 90 Apariencia.
+	
+- Eventos del bus: 'change' {store, id, op}, 'prefs', 'tab', 'active-pass', 'db-blocked' (otra ventana bloquea la base), 'tick' now (reloj común cada 250 ms, lo emite app.js; lo usan la barra de arriba y Tocar).
+	
+- auto.js también exporta `isClosing({sessionId, prefs, autoClosing, now}) -> boolean` (cierre a mano o por hora), para el botón "Ir al cierre" / "✓ Cerrando".
