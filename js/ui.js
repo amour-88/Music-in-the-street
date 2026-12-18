@@ -308,7 +308,7 @@ export function segmented(options, value, onChange) {
 export function applyTheme(theme) {
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = theme === 'light' ? '#ffffff' : '#0b0d10';
+  if (meta) meta.content = theme === 'light' ? '#ffffff' : '#000000';
   const btn = document.getElementById('btn-theme');
   if (btn) {
     btn.textContent = theme === 'light' ? '🌙' : '☀';

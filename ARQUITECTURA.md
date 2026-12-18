@@ -8,7 +8,9 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 	
 - Todo en IndexedDB (base "calle"), sin servidor. Funciona sin conexión gracias a sw.js.
 	
-- Interfaz en español de España, de tú. Pensada para una mano: botones de 56 px como mínimo, alto contraste, modo oscuro (por defecto) y modo sol.
+- Interfaz en español de España, de tú. Pensada para una mano: botones de 56 px como mínimo, alto contraste, modo oscuro (por defecto, fondo negro puro, botones en píldora, bordes casi invisibles) y modo sol (bordes marcados).
+	
+- El afinador va fijo en la mitad de abajo de Tocar (encima de las pestañas). tuner.js pone su altura en la variable CSS --tuner-h: main y el panel del pase (.dock) la suman para no quedar tapados. Con un pase en marcha el afinador se encoge (clase compact).
 	
 - Probar en local con el servidor "calle" de .claude/launch.json (python3 -m http.server 8765, sirve app/).
 
@@ -25,7 +27,7 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 | js/ui.js | base | h(), formatos, hojas, avisos, vibración, stepper, toggle, segmented |
 | js/settings.js | base | Hoja de Ajustes; cada bloque registra su sección |
 | css/base.css | base | Colores, botones, formularios, hojas |
-| js/tuner.js, js/pitch.js, css/tuner.css | Afinador | Afinador cromático |
+| js/tuner.js, js/pitch.js, js/tuning.js, css/tuner.css | Afinador | Afinador cromático. tuning.js: estabilizador puro (mediana, confirmar notas nuevas con 3 lecturas, suavizado de la aguja, verde ±10 con margen hasta 12) y puerta de ruido adaptable |
 | js/play.js, js/session.js, js/places.js, js/notes.js, js/editors.js, js/passes.js, js/repertoire.js, css/play.css | Tocar | Pases, sesiones, sitios, notas, editores, pestaña Pases, repertorio |
 | js/caja.js, js/calendar.js, css/caja.css | Caja | Recuento, calendario, resumen del día |
 | js/stats.js, js/auto.js, js/export.js, js/xlsx.js, js/datos.js, css/datos.css | Datos | Estadísticas, modo automático, Excel, copia de seguridad |

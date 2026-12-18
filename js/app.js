@@ -12,7 +12,8 @@ import { mountDatos } from './datos.js';
 const TITLES = { tocar: 'Tocar', pases: 'Pases', caja: 'Caja', datos: 'Datos' };
 const mounted = {};
 
-window.addEventListener('error', (e) => toast('Error: ' + (e.message || e)));
+// El aviso de ResizeObserver es inofensivo (el navegador lo repite en el siguiente fotograma): no se enseña.
+window.addEventListener('error', (e) => { if (/ResizeObserver loop/.test(e.message || '')) return; toast('Error: ' + (e.message || e)); });
 window.addEventListener('unhandledrejection', (e) => toast('Error: ' + (e.reason?.message || e.reason)));
 
 async function mount(tab) {

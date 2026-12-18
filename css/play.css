@@ -1,15 +1,15 @@
 /* Bloque Tocar: sesión, franja, pase en marcha, lista, mini notas, pestaña Pases, editores, sitios. */
 
-.play { display: flex; flex-direction: column; gap: 12px; }
+.play { display: flex; flex-direction: column; gap: 16px; }
 
 /* ---------- Barra de sesión ---------- */
 .sess-bar { display: flex; flex-direction: column; gap: 8px; }
 .sess-top { display: flex; gap: 10px; align-items: stretch; }
 .sess-clock-btn {
-  flex: 1; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--surface-2);
-  border-radius: var(--radius); padding: 6px 14px; color: var(--text);
+  flex: 1; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: var(--radius); padding: 10px 18px; color: var(--text);
 }
-.sess-clock { font-size: 44px; font-weight: 800; line-height: 1.05; letter-spacing: -.01em; }
+.sess-clock { font-size: 46px; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .sess-clock.off { color: var(--muted); }
 .sess-label { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sess-toggle { min-width: 120px; font-size: 18px; }
@@ -21,14 +21,14 @@
 
 /* ---------- Franja tipo reproductor ---------- */
 .strip {
-  background: var(--surface); border: 1px solid var(--surface-2); border-radius: var(--radius);
-  padding: 6px; display: flex; flex-direction: column; gap: 4px;
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius);
+  padding: 8px; display: flex; flex-direction: column; gap: 6px;
 }
 .strip-row {
   display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px;
   border-radius: var(--radius-sm); background: transparent; border: 0; color: var(--text); text-align: left; width: 100%;
 }
-.strip-k { flex: none; width: 74px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.strip-k { flex: none; width: 74px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .strip-song { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip-time { flex: none; color: var(--muted); font-size: 15px; }
 .strip-row.now { background: var(--accent); color: var(--accent-ink); }
@@ -57,29 +57,31 @@
 .strip-row.before { opacity: .8; }
 .strip-row.next .strip-song { color: var(--info); font-size: 20px; }
 .strip .empty-row { justify-content: center; font-size: 16px; }
-.auto-switch { padding: 0 8px; border-top: 1px solid var(--surface-2); }
+.auto-switch { padding: 0 8px; border-top: 1px solid var(--hairline); }
 .auto-switch .toggle { min-height: 52px; font-weight: 700; }
 
 /* ---------- Herramientas y lista de canciones ---------- */
 .song-tools { margin-top: 2px; }
 .song-tools .chip { min-height: 48px; }
-.song-list { display: flex; flex-direction: column; gap: 6px; }
+.song-list { display: flex; flex-direction: column; gap: 8px; }
 .song-row {
-  display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 14px;
-  background: var(--surface-2); border: 2px solid var(--border); border-radius: var(--radius);
-  color: var(--text); text-align: left; width: 100%; font-size: 19px; font-weight: 700;
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 18px;
+  background: var(--surface); border: 2px solid transparent; border-radius: var(--radius);
+  color: var(--text); text-align: left; width: 100%; font-size: 19px; font-weight: 700; letter-spacing: -.01em;
 }
 .song-row:active { transform: scale(.985); filter: brightness(1.15); }
 .song-name { flex: 1; min-width: 0; }
 .song-meta { flex: none; font-size: 15px; color: var(--muted); font-weight: 600; }
 .song-row.played { background: transparent; border-color: var(--surface-2); color: var(--muted); font-weight: 500; }
+:root[data-theme="light"] .song-row { border-color: var(--border); }
+:root[data-theme="light"] .song-row.played { border-color: var(--surface-2); }
 .song-row.played .song-meta { color: var(--muted); }
-.song-row.playing { border-color: var(--accent); color: var(--text); background: var(--surface-2); }
+.song-row.playing { border-color: var(--accent); color: var(--text); background: var(--surface); }
 .song-row.playing .song-meta { color: var(--accent); font-weight: 800; }
 .song-row.next { border-color: var(--info); border-style: dashed; }
 .badge {
   display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 8px; font-size: 12px; font-weight: 700;
-  border: 1px solid var(--border); color: var(--muted); vertical-align: middle; text-transform: uppercase; letter-spacing: .04em;
+  border: 1px solid var(--surface-3); color: var(--muted); vertical-align: middle; text-transform: uppercase; letter-spacing: .04em;
 }
 
 /* ---------- Mini notas de hoy ---------- */
@@ -87,10 +89,10 @@
 .today-title { display: flex; align-items: baseline; }
 .today-sum { text-transform: none; letter-spacing: 0; font-weight: 600; }
 .mini {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 8px 12px;
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px;
   border-radius: var(--radius-sm); text-align: left; color: var(--text);
 }
-.mini-pass { background: var(--surface); border: 1px solid var(--surface-2); }
+.mini-pass { background: var(--surface); border: 1px solid var(--hairline); }
 .mini-note { background: var(--note-bg); border: 1px dashed var(--info); font-style: italic; }
 .mini-num { flex: none; width: 40px; font-weight: 800; font-size: 18px; color: var(--muted); font-style: normal; }
 .mini-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -106,26 +108,26 @@
 /* ---------- Dock: pase en marcha / siguiente (abajo, a mano) ---------- */
 .dock {
   position: sticky; z-index: 15;
-  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 6px);
+  bottom: calc(var(--tabbar-h) + var(--tuner-h) + env(safe-area-inset-bottom) + 8px);
   margin-top: 4px;
 }
 .pass-panel, .auto-panel {
-  background: var(--surface); border: 2px solid var(--accent); border-radius: 18px;
-  padding: 10px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 24px;
+  padding: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
 }
 .pass-head { display: flex; align-items: center; gap: 10px; }
 .pass-song { flex: 1; min-width: 0; }
 .pass-name { font-size: 21px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pass-sub { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.countdown { flex: none; font-size: 46px; font-weight: 800; line-height: 1; }
+.countdown { flex: none; font-size: 46px; font-weight: 800; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .countdown.ending { color: var(--warn); }
-.pass-progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.pass-progress { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .pass-progress-bar { height: 100%; width: 0; background: var(--accent); transition: width .25s linear; }
 
 .pass-ctrl { display: grid; grid-template-columns: 64px 1fr 1.4fr; gap: 8px; align-items: center; }
 .ctrl-undo { font-size: 32px; padding: 0; }
 .ctrl-cancel { padding: 0 12px; font-size: 16px; }
-.ctrl-stop { padding: 0 16px; background: var(--surface-3); color: var(--text); border-color: var(--accent); }
+.ctrl-stop { padding: 0 16px; background: var(--text); color: var(--bg); border-color: var(--text); }
 
 /* Fila "Anterior" dentro del panel del pase (la franja de arriba queda tapada) */
 .dock-prev-slot:empty { display: none; }
@@ -157,22 +159,48 @@
 .bill-btn .plus-one { top: 0; right: 6px; font-size: 24px; }
 @keyframes plus-one { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-34px) scale(1.3); } }
 
-.auto-panel { border-color: var(--info); }
+.auto-panel { border-color: var(--hairline); }
+.auto-top { display: flex; align-items: flex-start; gap: 10px; }
+.auto-top .auto-next { flex: 1; min-width: 0; }
 .auto-next { display: flex; flex-direction: column; }
-.auto-k { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.auto-song { font-size: 28px; font-weight: 800; line-height: 1.15; }
+.auto-k { font-size: 14px; font-weight: 600; color: var(--muted); }
+.auto-song { font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: -.025em; }
 .auto-go { min-height: 76px; font-size: 26px; }
 .auto-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .on-closing { background: var(--warn); color: #000; border-color: var(--warn); }
+
+.play.dock-big .sess-bar { visibility: hidden; }
+
+/* Botón minimizar del panel de abajo */
+.dock-min { flex: none; width: 48px; min-height: 48px; padding: 0; font-size: 22px; border-radius: 999px; }
+
+/* Panel minimizado: solo canción, tiempo y monedas/billetes pequeños; se ve la lista de canciones */
+.dock.min .pass-sub,
+.dock.min .pass-progress,
+.dock.min .dock-prev-slot,
+.dock.min .pass-ctrl { display: none; }
+.dock.min .pass-panel { gap: 8px; padding: 10px 12px; }
+.dock.min .pass-name { font-size: 18px; }
+.dock.min .countdown { font-size: 28px; }
+.dock.min .pass-tap { grid-template-columns: 1fr 1fr; align-items: stretch; }
+.dock.min .coin-btn, .dock.min .bill-btn { height: 56px; flex-direction: row; gap: 8px; border-radius: 16px; }
+.dock.min .coin-ico, .dock.min .bill-ico { font-size: 26px; }
+.dock.min .coin-btn .big-num, .dock.min .bill-btn .big-num { font-size: 28px; }
+.dock.min .plus-one { font-size: 20px; top: 0; }
+.dock.min .auto-panel { flex-direction: row; align-items: center; padding: 10px 12px; }
+.dock.min .auto-top { flex: 1; min-width: 0; align-items: center; }
+.dock.min .auto-song { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock.min .auto-row { display: none; }
+.dock.min .auto-go { min-height: 52px; font-size: 18px; padding: 0 16px; order: 2; }
 
 /* ---------- Pestaña Pases ---------- */
 .passes-view { display: flex; flex-direction: column; gap: 16px; }
 .pday { display: flex; flex-direction: column; gap: 6px; }
 .pday-head {
   position: sticky; top: calc(var(--topbar-h) + env(safe-area-inset-top)); z-index: 5;
-  background: var(--bg); padding: 8px 4px 6px; border-bottom: 2px solid var(--surface-2);
+  background: var(--bg); padding: 10px 4px 8px; border-bottom: 1px solid var(--hairline);
 }
-.pday-title { font-size: 20px; font-weight: 800; }
+.pday-title { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
 .pday-wd { font-size: 16px; font-weight: 600; }
 .pday-sum { font-size: 15px; color: var(--muted); font-weight: 600; }
 .psess {
@@ -181,8 +209,8 @@
   color: var(--text); text-align: left; font-size: 15px; font-weight: 700;
 }
 .prow {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 12px;
-  background: var(--surface); border: 1px solid var(--surface-2); border-radius: var(--radius-sm);
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px;
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-sm);
   color: var(--text); text-align: left;
 }
 .prow:active { background: var(--surface-2); }
@@ -208,7 +236,7 @@
 .place-row {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; position: relative;
   width: 100%; min-height: 60px; padding: 8px 40px 8px 14px; border-radius: var(--radius-sm);
-  background: var(--surface-2); border: 2px solid var(--border); color: var(--text); text-align: left;
+  background: var(--surface-2); border: 2px solid transparent; color: var(--text); text-align: left;
 }
 .place-row.on { border-color: var(--accent); }
 .place-name { font-size: 19px; font-weight: 700; }
@@ -219,17 +247,17 @@
 .place-crumb { font-size: 15px; color: var(--muted); font-weight: 700; padding: 0 4px 4px; }
 .place-add { margin-top: 8px; border-style: dashed; }
 
-.set-place { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--surface-2); }
+.set-place { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
 .set-place.lvl2 { padding-left: 18px; }
 .set-place.lvl3 { padding-left: 36px; }
 .set-place-name { font-weight: 700; }
 .set-place-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ---------- Ajustes: filas, repertorio, horarios ---------- */
-.set-row { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 0; border-bottom: 1px solid var(--surface-2); }
+.set-row { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 0; border-bottom: 1px solid var(--hairline); }
 .set-row .grow { flex: 1; min-width: 0; }
 .set-row .btn-sm { min-width: 48px; }
-.set-field { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--surface-2); flex-wrap: wrap; }
+.set-field { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
 .set-field .grow { flex: 1; min-width: 160px; }
 .set-field .input[type="time"] { width: 140px; }
 .rep-main { display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: var(--text); text-align: left; min-height: 56px; justify-content: center; padding: 0; }

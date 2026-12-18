@@ -1,4 +1,4 @@
-// Afinador cromático: panel compacto encima del contador en la pantalla Tocar.
+// Afinador cromático: panel grande en la mitad de abajo de la pantalla Tocar.
 // Plegable (prefs.tunerOpen), se enciende y apaga; el micrófono solo está abierto mientras
 // el panel está desplegado, encendido, en la pestaña Tocar y con la app visible.
 import { h, stepper, segmented, haptic } from './ui.js';
@@ -6,18 +6,14 @@ import { on } from './bus.js';
 import { getPrefs, setPrefs } from './db.js';
 import { registerSettingsSection } from './settings.js';
 import { detectPitch, noteFromFreq, noteName } from './pitch.js';
+import { createStabilizer, createGate, rmsOf, STAB_DEFAULTS } from './tuning.js';
 
 const A_MIN = 415;
 const A_MAX = 466;
-const IN_TUNE = 5;          // cents
-const MIN_CLARITY = 0.8;    // lecturas menos claras se ignoran
-const HOLD_MS = 1500;       // cuánto se mantiene la última nota al dejar de sonar
-const DIM_MS = 250;         // a partir de aquí la nota retenida se ve atenuada
+const IN_TUNE = STAB_DEFAULTS.inTune; // cents (±10 = afinado, verde)
 const DETECT_EVERY_MS = 40; // ~25 lecturas por segundo
-const HIST = 5;             // lecturas para la mediana
 
 const clampA = (v) => Math.min(A_MAX, Math.max(A_MIN, Math.round(Number(v) || 442)));
-const median = (arr) => { const s = [...arr].sort((a, b) => a - b); return s[s.length >> 1]; };
 const fmtHz = (f) => f.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // ---------- Ajustes ----------
@@ -47,6 +43,9 @@ registerSettingsSection({
 });
 
 // ---------- Panel ----------
+// Va fijo en la mitad de abajo de la pantalla Tocar, encima de la barra de pestañas.
+// Pone en :root la variable --tuner-h (su altura) para que el contenido y el panel del pase
+// queden por encima y no se tapen.
 export async function mountTuner(el) {
   let prefs = await getPrefs();
   let open = prefs.tunerOpen !== false;
@@ -56,49 +55,82 @@ export async function mountTuner(el) {
   let currentTab = 'tocar';
 
   // Estado de la lectura
-  let hist = [];         // midi con decimales (concierto)
-  let pending = null;    // lectura que parece una nota nueva (esperando confirmación)
-  let lastAt = 0;        // última lectura válida
+  let stab = createStabilizer();
+  let gate = createGate();
   let lastFreq = 0;
   let lastDetect = 0;
+  let wasInTune = false;
 
   // --- DOM ---
-  const chev = h('span', { class: 'tuner-chev', 'aria-hidden': 'true' }, '▸');
+  const chev = h('span', { class: 'tuner-chev', 'aria-hidden': 'true' }, '▴');
   const foldBtn = h('button', { class: 'tuner-fold', 'aria-expanded': String(open) }, chev, h('span', { class: 'tuner-title' }, 'Afinador'));
   const modeBb = h('button', { class: 'tuner-mode-btn', title: 'Nota escrita para trompeta en Si♭' }, 'Si♭');
   const modeC = h('button', { class: 'tuner-mode-btn', title: 'Nota real (de concierto)' }, 'Real');
   const modeSw = h('div', { class: 'tuner-mode', role: 'group', 'aria-label': 'Nota escrita o real' }, modeBb, modeC);
   const powerBtn = h('button', { class: 'tuner-power', 'aria-label': 'Encender afinador', 'aria-pressed': 'false' },
-    h('span', { class: 'tuner-power-ico', html: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M11 2h2v10h-2V2Zm6.36 3.05 1.42-1.42A9.96 9.96 0 0 1 22 11c0 5.52-4.48 10-10 10S2 16.52 2 11c0-2.88 1.22-5.48 3.22-7.37l1.42 1.42A7.96 7.96 0 0 0 4 11a8 8 0 0 0 16 0c0-2.3-.98-4.37-2.64-5.95Z"/></svg>' }),
+    h('span', { class: 'tuner-power-ico', html: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M11 2h2v10h-2V2Zm6.36 3.05 1.42-1.42A9.96 9.96 0 0 1 22 11c0 5.52-4.48 10-10 10S2 16.52 2 11c0-2.88 1.22-5.48 3.22-7.37l1.42 1.42A7.96 7.96 0 0 0 4 11a8 8 0 0 0 16 0c0-2.3-.98-4.37-2.64-5.95Z"/></svg>' }),
     h('span', { class: 'tuner-power-txt' }, 'Encender'));
   const head = h('div', { class: 'tuner-head' }, foldBtn, modeSw, powerBtn);
 
   const nameEl = h('span', { class: 'tuner-name' }, '–');
   const octEl = h('span', { class: 'tuner-oct' }, '');
   const noteEl = h('div', { class: 'tuner-note', 'aria-live': 'off' }, nameEl, octEl);
-  const centsEl = h('div', { class: 'tuner-cents num' }, '');
-  const hzEl = h('div', { class: 'tuner-hz num' }, '');
-  const otherEl = h('div', { class: 'tuner-other' }, '');
-  const info = h('div', { class: 'tuner-info' }, centsEl, hzEl, otherEl);
-  const readout = h('div', { class: 'tuner-readout' }, noteEl, info);
+  const stateEl = h('div', { class: 'tuner-state' }, '');
+  const centsEl = h('span', { class: 'tuner-cents num' }, '');
 
   const needle = h('div', { class: 'tuner-needle' });
+  const ticks = [];
+  for (let c = -50; c <= 50; c += 10) {
+    ticks.push(h('div', { class: 'tuner-tick' + (c === 0 ? ' t0' : c % 50 === 0 ? ' tend' : ''), style: `left:${50 + c}%` }));
+  }
   const meter = h('div', { class: 'tuner-meter', 'aria-hidden': 'true' },
-    h('div', { class: 'tuner-zone' }),
-    h('div', { class: 'tuner-tick t-50' }), h('div', { class: 'tuner-tick t-25' }), h('div', { class: 'tuner-tick t0' }),
-    h('div', { class: 'tuner-tick t25' }), h('div', { class: 'tuner-tick t50' }),
-    h('span', { class: 'tuner-lbl l-50' }, '−50'), h('span', { class: 'tuner-lbl l0' }, '0'), h('span', { class: 'tuner-lbl l50' }, '+50'),
-    needle);
-  const live = h('div', { class: 'tuner-live' }, readout, meter);
+    h('div', { class: 'tuner-zone', style: `left:${50 - IN_TUNE}%;width:${IN_TUNE * 2}%` }),
+    ...ticks, needle);
+  const scale = h('div', { class: 'tuner-scale', 'aria-hidden': 'true' },
+    h('span', {}, '−50'), centsEl, h('span', {}, '+50'));
+  const subEl = h('div', { class: 'tuner-sub num' }, '');
+  const live = h('div', { class: 'tuner-live' }, noteEl, stateEl, meter, scale, subEl);
   const msg = h('p', { class: 'tuner-msg' }, '');
   const body = h('div', { class: 'tuner-body' }, live, msg);
   const root = h('section', { class: 'tuner', 'aria-label': 'Afinador' }, head, body);
   el.append(root);
 
+  // Altura del panel para que el resto de la pantalla le deje sitio
+  const setH = () => document.documentElement.style.setProperty('--tuner-h', (root.offsetHeight || 0) + 'px');
+  if ('ResizeObserver' in window) new ResizeObserver(() => requestAnimationFrame(setH)).observe(root);
+  window.addEventListener('resize', setH);
+
+  // Con el panel de abajo a la vista (pase en marcha o "Siguiente") el afinador ocupa justo el
+  // hueco entre ese panel y las pestañas: así se ven enteros el panel y el afinador, sin
+  // desplazar, y no asoma nada por detrás. Si el hueco es bajo, pasa a una fila (nota | aguja).
+  // Con el panel minimizado se queda en la franja baja para dejar ver la lista de canciones.
+  let dock = { shown: false, min: false, h: 0 };
+  function fit() {
+    const big = open && running;
+    if (!dock.shown || dock.min || !big) {
+      root.classList.toggle('compact', dock.shown);
+      root.classList.remove('mid');
+      root.style.height = '';
+      setH();
+      return;
+    }
+    const top = document.querySelector('.topbar')?.offsetHeight || 0;
+    const tab = document.querySelector('.tabbar')?.offsetHeight || 0;
+    const avail = Math.max(110, Math.floor(window.innerHeight - top - tab - dock.h - 8));
+    root.classList.toggle('compact', avail < 190);
+    root.classList.toggle('mid', avail >= 190 && avail < 340);
+    root.style.setProperty('--tfree', (avail - 60) + 'px');
+    root.style.height = avail + 'px';
+    setH();
+  }
+  on('dock', (st) => { dock = st; fit(); });
+  window.addEventListener('resize', fit);
+
   // --- Pintar estado general ---
   function paintFrame() {
     root.classList.toggle('open', open);
     root.classList.toggle('on', !!running);
+    queueMicrotask(fit);
     foldBtn.setAttribute('aria-expanded', String(open));
     foldBtn.setAttribute('aria-label', open ? 'Plegar afinador' : 'Desplegar afinador');
     body.hidden = !open;
@@ -113,9 +145,10 @@ export async function mountTuner(el) {
     modeC.classList.toggle('on', !bb); modeC.setAttribute('aria-pressed', String(!bb));
     live.hidden = !running;
     if (!running && !msg.dataset.error) {
-      msg.textContent = wantOn ? 'Abriendo el micrófono…' : 'Apagado. Pulsa ⏻ para afinar.';
+      msg.textContent = wantOn ? 'Abriendo el micrófono…' : 'Apagado. Pulsa Encender para afinar.';
     }
     msg.hidden = !!running && !msg.dataset.error;
+    setH();
   }
 
   function setError(text) {
@@ -124,55 +157,42 @@ export async function mountTuner(el) {
   }
 
   function resetReading() {
-    hist = []; pending = null; lastAt = 0; lastFreq = 0;
+    stab.reset(); lastFreq = 0; wasInTune = false;
     nameEl.textContent = '–'; octEl.textContent = '';
-    centsEl.textContent = ''; hzEl.textContent = 'Toca una nota'; otherEl.textContent = '';
-    root.classList.remove('intune', 'held', 'sounding');
+    stateEl.textContent = 'Toca una nota'; centsEl.textContent = '';
+    subEl.textContent = 'La ' + prefs.aRef + ' Hz';
+    root.classList.remove('intune', 'held', 'sounding', 'flat', 'sharp');
     needle.style.left = '50%';
   }
 
   function paintReading(now) {
-    if (!lastAt || now - lastAt > HOLD_MS) {
-      if (lastAt) resetReading();
+    const r = stab.step(now);
+    if (!r) {
+      if (root.classList.contains('sounding')) resetReading();
       return;
     }
-    const exact = median(hist);
-    const midi = Math.round(exact);
-    const cents = (exact - midi) * 100;
     const mode = prefs.transpose === 'concert' ? 'concert' : 'bb';
-    const n = noteName(midi, mode);
-    const other = noteName(midi, mode === 'bb' ? 'concert' : 'bb');
+    const n = noteName(r.midi, mode);
+    const other = noteName(r.midi, mode === 'bb' ? 'concert' : 'bb');
     if (nameEl.textContent !== n.name) nameEl.textContent = n.name;
     const oct = String(n.octave);
     if (octEl.textContent !== oct) octEl.textContent = oct;
-    const c = Math.round(cents);
+    const c = Math.round(r.cents);
     centsEl.textContent = (c > 0 ? '+' : c < 0 ? '−' : '±') + Math.abs(c) + ' cents';
-    hzEl.textContent = fmtHz(lastFreq) + ' Hz · La ' + prefs.aRef;
-    otherEl.textContent = (mode === 'bb' ? 'Suena ' : 'Si♭: ') + other.name + other.octave + ' · ' + n.letter;
-    const pos = 50 + Math.max(-50, Math.min(50, cents));
-    needle.style.left = pos + '%';
+    const st = r.inTune ? 'Afinado' : r.cents < 0 ? 'Bajo · sube' : 'Alto · baja';
+    if (stateEl.textContent !== st) stateEl.textContent = st;
+    subEl.textContent = fmtHz(lastFreq) + ' Hz · La ' + prefs.aRef + ' · ' + (mode === 'bb' ? 'suena ' : 'Si♭: ') + other.name + other.octave;
+    needle.style.left = (50 + r.cents) + '%';
     root.classList.add('sounding');
-    root.classList.toggle('intune', Math.abs(cents) <= IN_TUNE);
-    root.classList.toggle('held', now - lastAt > DIM_MS);
+    root.classList.toggle('intune', r.inTune);
+    root.classList.toggle('flat', !r.inTune && r.cents < 0);
+    root.classList.toggle('sharp', !r.inTune && r.cents > 0);
+    root.classList.toggle('held', r.held);
+    if (r.inTune && !wasInTune && !r.held) haptic(12);
+    wasInTune = r.inTune;
   }
 
   // --- Lectura ---
-  function feed(freq, now) {
-    const r = noteFromFreq(freq, prefs.aRef);
-    if (!r) return;
-    const x = r.exact;
-    if (hist.length && Math.abs(x - median(hist)) > 0.6) {
-      // ¿Nota nueva? Hacen falta dos lecturas seguidas parecidas para cambiar.
-      if (pending != null && Math.abs(x - pending) < 0.6) { hist = [pending, x]; pending = null; }
-      else { pending = x; return; }
-    } else {
-      pending = null;
-      hist.push(x);
-      if (hist.length > HIST) hist.shift();
-    }
-    lastAt = now; lastFreq = freq;
-  }
-
   function loop() {
     if (!running) return;
     running.raf = requestAnimationFrame(loop);
@@ -180,8 +200,14 @@ export async function mountTuner(el) {
     if (now - lastDetect >= DETECT_EVERY_MS) {
       lastDetect = now;
       running.analyser.getFloatTimeDomainData(running.buf);
-      const res = detectPitch(running.buf, running.ctx.sampleRate);
-      if (res && res.clarity >= MIN_CLARITY) feed(res.freq, now);
+      const rms = rmsOf(running.buf);
+      let voiced = false;
+      if (gate.pass(rms)) {
+        const res = detectPitch(running.buf, running.ctx.sampleRate);
+        const nf = res && noteFromFreq(res.freq, prefs.aRef);
+        if (nf && stab.feed(nf.exact, res.clarity, now)) { lastFreq = res.freq; voiced = true; }
+      }
+      if (!voiced) gate.learn(rms);
     }
     paintReading(now);
   }
@@ -301,20 +327,18 @@ export async function mountTuner(el) {
   modeC.addEventListener('click', () => setMode('concert'));
 
   on('prefs', (p) => {
+    const aChanged = p.aRef !== prefs.aRef;
     prefs = p;
     const o = p.tunerOpen !== false;
     if (o !== open) { open = o; if (!open) wantOn = false; sync(); }
     paintFrame();
-    if (running && lastAt) {
-      // Recalcular con la nueva referencia o el nuevo modo
-      hist = []; pending = null;
-      feed(lastFreq, lastAt);
-      paintReading(performance.now());
-    }
+    // Con otra referencia las lecturas guardadas ya no valen: se empieza de nuevo
+    if (running && aChanged) resetReading();
   });
 
   on('tab', (t) => {
     currentTab = t;
+    requestAnimationFrame(setH);
     if (t !== 'tocar' && (running || wantOn)) { wantOn = false; stop(); }
   });
 

@@ -20,7 +20,7 @@ const S = {
   prefs: null, songs: [], session: null, active: null,
   sessPasses: [], todayPasses: [], todayNotes: [], places: new Map(), placeId: null,
   requestNext: false, proposal: null, proposalKey: '', skip: [], autoClosing: null,
-  bumpPrev: null, busy: false, lastMinute: -1, lastAutoCheck: 0,
+  bumpPrev: null, busy: false, dockMin: false, lastMinute: -1, lastAutoCheck: 0,
 };
 let R = {};            // nodos de la pantalla
 let P = null;          // nodos del panel del pase en marcha
@@ -105,12 +105,20 @@ async function startPass(songId, origin = 'manual') {
       if (!ok) return;
       await stopPass({ silent: true });
     }
+    // Elegir tú la canción con el automático puesto lo apaga (las peticiones no cuentan).
+    if (origin === 'manual' && !S.requestNext && S.prefs.auto?.enabled) {
+      S.skip = [];
+      await setAutoPrefs({ enabled: false });
+      S.prefs = await getPrefs();
+      toast('Modo automático apagado: has elegido tú la canción');
+    }
     const session = await ensureSessionForPass();
     const sessPasses = await passesOfSession(session.id);
     const placeId = (await getCurrentPlaceId()) || session.placeId || null;
     if (S.requestNext) { origin = 'request'; S.requestNext = false; }
     S.active = buildActivePass({ song, session, sessionPasses: sessPasses, marginSec: S.prefs.marginSec, origin, placeId });
     S.skip = [];
+    S.dockMin = false;
     await writeActive();
     emit('active-pass', S.active);
     haptic(HAPTIC.start);
@@ -125,6 +133,7 @@ async function stopPass({ byTimer = false, silent = false } = {}) {
   const a = S.active;
   if (!a) return null;
   S.active = null;
+  S.dockMin = false;
   finished.add(a.startedAt);
   const endedAt = byTimer ? a.endsAt : Date.now();
   const rec = await saveActivePass(a, endedAt);
@@ -146,6 +155,7 @@ async function cancelPass() {
     (people(a) ? ' (llevas ' + plural(people(a), 'persona') + ').' : '.'), { okText: 'Borrar pase', cancelText: 'Seguir', danger: true });
   if (!ok || S.active !== a) return;
   S.active = null;
+  S.dockMin = false;
   finished.add(a.startedAt);
   await writeActive();
   emit('active-pass', null);
@@ -406,7 +416,8 @@ function buildPanel() {
         h('div', { class: 'pass-name' }, a.songName),
         h('div', { class: 'pass-sub muted' }, (a.versionName ? a.versionName + ' · ' : '') + '#' + a.position + ' de la sesión' +
           (a.origin === 'request' ? ' · petición' : a.origin === 'auto' ? ' · automático' : ''))),
-      countdown),
+      countdown,
+      minButton()),
     progress,
     prevSlot,
     h('div', { class: 'pass-ctrl' },
@@ -417,6 +428,43 @@ function buildPanel() {
     h('div', { class: 'pass-tap' }, billBtn, coinBtn),
   );
   return { el, coinNum, billNum, countdown, recount, prevSlot, prevKey: '', bar: progress.firstChild };
+}
+
+// Minimizar el panel de abajo (pase o "Siguiente") para ver la lista y elegir otra canción.
+function minButton() {
+  const b = h('button', { class: 'btn dock-min' });
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    S.dockMin = !S.dockMin;
+    applyDockMin();
+  });
+  paintMin(b);
+  return b;
+}
+
+function paintMin(b) {
+  b.textContent = S.dockMin ? '⌃' : '⌄';
+  b.setAttribute('aria-label', S.dockMin ? 'Agrandar el panel' : 'Minimizar el panel y ver las canciones');
+  b.setAttribute('aria-expanded', String(!S.dockMin));
+}
+
+function applyDockMin() {
+  if (!R.dock) return;
+  R.dock.classList.toggle('min', S.dockMin);
+  for (const b of R.dock.querySelectorAll('.dock-min')) paintMin(b);
+  emitDock();
+}
+
+// Avisa al afinador de si el panel de abajo se ve, si está minimizado y cuánto mide,
+// para que el afinador ocupe justo el hueco que queda debajo.
+let dockKey = '';
+function emitDock() {
+  const shown = !!R.dock && !R.dock.hidden;
+  const st = { shown, min: shown && S.dockMin, h: shown ? R.dock.offsetHeight : 0 };
+  // Panel grande a la vista: la barra de sesión queda detrás y no debe asomar.
+  R.root?.classList.toggle('dock-big', shown && !S.dockMin);
+  const key = st.shown + '|' + st.min + '|' + st.h;
+  if (key !== dockKey) { dockKey = key; emit('dock', st); }
 }
 
 // Fila "Anterior" dentro del panel del pase: la franja de arriba queda tapada por el panel, y la
@@ -470,6 +518,8 @@ function renderDock() {
       clear(R.dock).append(P.el);
     }
     R.dock.hidden = false;
+    applyDockMin();
+    emitDock();
     paintDockPrev();
     updatePanel(null);
     updateCountdown();
@@ -478,13 +528,17 @@ function renderDock() {
   P = null;
   panelKey = '';
   clear(R.dock);
-  if (!auto.enabled) { R.dock.hidden = true; return; }
+  if (!auto.enabled) { R.dock.hidden = true; applyDockMin(); emitDock(); return; }
   R.dock.hidden = false;
+  applyDockMin();
+  emitDock();
   const next = songById(S.proposal);
   const closing = !!S.session && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing });
   S.closingShown = closing;
   R.dock.append(h('div', { class: 'auto-panel' },
-    h('div', { class: 'auto-next' }, h('span', { class: 'auto-k' }, 'Siguiente'), h('span', { class: 'auto-song' }, next ? next.name : 'Nada que proponer')),
+    h('div', { class: 'auto-top' },
+      h('div', { class: 'auto-next' }, h('span', { class: 'auto-k' }, 'Siguiente'), h('span', { class: 'auto-song' }, next ? next.name : 'Nada que proponer')),
+      minButton()),
     h('button', { class: 'btn btn-primary auto-go', disabled: !next, onclick: () => next && startPass(next.id, 'auto') }, '▶ Siguiente'),
     h('div', { class: 'auto-row' },
       h('button', { class: 'btn', disabled: !next, onclick: skipProposal }, '⤼ Saltar'),
@@ -544,6 +598,7 @@ export async function mountPlay(el) {
   };
   R.root.append(R.sess, R.strip, R.tools, R.list, R.today, R.dock);
   el.append(R.root);
+  if ('ResizeObserver' in window) new ResizeObserver(() => requestAnimationFrame(emitDock)).observe(R.dock);
 
   // Pase que quedó en marcha al cerrar la app: si ya acabó, se guarda con su hora de fin.
   const pending = await getKV('activePass', null);

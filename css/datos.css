@@ -6,7 +6,7 @@
 .datos-range { padding: 0 4px; }
 
 .datos-sec {
-  background: var(--surface); border: 1px solid var(--surface-2);
+  background: var(--surface); border: 1px solid var(--hairline);
   border-radius: var(--radius); margin-bottom: var(--gap); overflow: hidden;
 }
 .datos-sec > summary {
@@ -25,7 +25,7 @@
 .stat-tile { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
 .stat-tile.key { grid-column: 1 / -1; background: var(--accent); color: var(--accent-ink); }
 .stat-tile.key .stat-label { color: inherit; opacity: .85; }
-.stat-value { font-size: 24px; font-weight: 800; line-height: 1.15; }
+.stat-value { font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -.025em; }
 .stat-tile.key .stat-value { font-size: 34px; }
 .stat-label { font-size: 14px; color: var(--muted); font-weight: 600; }
 @media (min-width: 480px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
