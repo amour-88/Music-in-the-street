@@ -117,7 +117,7 @@
 }
 .pass-head { display: flex; align-items: center; gap: 10px; }
 .pass-song { flex: 1; min-width: 0; }
-.pass-name { font-size: 21px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pass-name { font-size: 21px; font-weight: 800; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pass-sub { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .countdown { flex: none; font-size: 46px; font-weight: 800; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .countdown.ending { color: var(--warn); }
@@ -169,7 +169,13 @@
 .auto-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .on-closing { background: var(--warn); color: #000; border-color: var(--warn); }
 
-.play.dock-big .sess-bar { visibility: hidden; }
+/* Panel grande (canción sonando o "Siguiente"): pantalla fija, sin desplazar. Arriba el panel,
+   debajo el afinador hasta las pestañas. Lo demás se ve al minimizar el panel. */
+.play.dock-big > :not(.dock) { display: none; }
+.play.dock-big .dock {
+  position: fixed; left: 0; right: 0; max-width: 640px; margin: 0 auto; padding: 0 16px;
+  top: calc(var(--topbar-h) + env(safe-area-inset-top) + 8px); bottom: auto;
+}
 
 /* Botón minimizar del panel de abajo */
 .dock-min { flex: none; width: 48px; min-height: 48px; padding: 0; font-size: 22px; border-radius: 999px; }

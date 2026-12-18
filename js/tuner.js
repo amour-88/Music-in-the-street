@@ -116,7 +116,7 @@ export async function mountTuner(el) {
     }
     const top = document.querySelector('.topbar')?.offsetHeight || 0;
     const tab = document.querySelector('.tabbar')?.offsetHeight || 0;
-    const avail = Math.max(110, Math.floor(window.innerHeight - top - tab - dock.h - 8));
+    const avail = Math.max(110, Math.floor(window.innerHeight - top - tab - dock.h - 16));
     root.classList.toggle('compact', avail < 190);
     root.classList.toggle('mid', avail >= 190 && avail < 340);
     root.style.setProperty('--tfree', (avail - 60) + 'px');
@@ -312,6 +312,15 @@ export async function mountTuner(el) {
   powerBtn.addEventListener('click', async () => {
     haptic(25);
     if (wantOn) { wantOn = false; setError(null); sync(); return; }
+    wantOn = true;
+    setError(null);
+    if (!open) { open = true; sync(); await setPrefs({ tunerOpen: true }); }
+    else sync();
+  });
+
+  // Al empezar una canción el afinador se enciende solo (si estaba apagado).
+  on('tuner-on', async () => {
+    if (wantOn) return;
     wantOn = true;
     setError(null);
     if (!open) { open = true; sync(); await setPrefs({ tunerOpen: true }); }

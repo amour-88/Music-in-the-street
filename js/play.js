@@ -121,6 +121,7 @@ async function startPass(songId, origin = 'manual') {
     S.dockMin = false;
     await writeActive();
     emit('active-pass', S.active);
+    emit('tuner-on');
     haptic(HAPTIC.start);
     await load();
     renderAll();
@@ -222,6 +223,11 @@ async function toggleSession() {
   } else {
     await startSession({ autoOpened: false });
     haptic(HAPTIC.start);
+    // Con el automático puesto, "Empezar" ya pone la primera canción (y el afinador).
+    if (S.prefs.auto?.enabled) {
+      await load();
+      if (S.proposal) { await startPass(S.proposal, 'auto'); return; }
+    }
     toast('Sesión empezada');
   }
 }
@@ -460,9 +466,11 @@ function applyDockMin() {
 let dockKey = '';
 function emitDock() {
   const shown = !!R.dock && !R.dock.hidden;
-  const st = { shown, min: shown && S.dockMin, h: shown ? R.dock.offsetHeight : 0 };
-  // Panel grande a la vista: la barra de sesión queda detrás y no debe asomar.
-  R.root?.classList.toggle('dock-big', shown && !S.dockMin);
+  // Pantalla fija (panel arriba, afinador grande debajo) solo con una canción sonando; con el
+  // panel de "Siguiente" se sigue viendo la sesión y la lista, y el afinador queda en franja.
+  const big = shown && !!S.active && !S.dockMin;
+  const st = { shown, min: shown && !big, h: shown ? R.dock.offsetHeight : 0 };
+  R.root?.classList.toggle('dock-big', big);
   const key = st.shown + '|' + st.min + '|' + st.h;
   if (key !== dockKey) { dockKey = key; emit('dock', st); }
 }
