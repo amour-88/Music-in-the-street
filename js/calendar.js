@@ -1,12 +1,18 @@
 // Calendario de lo ganado (dentro de Caja): mes tipo Skyscanner, vista de año y resumen del día.
+// También registra las secciones "Calendario" y "Tiempo" de Ajustes.
 import {
-  h, clear, openSheet, segmented, fmtEuro, fmtClock, fmtDur, fmtHours, fmtNum,
+  h, clear, openSheet, segmented, toast, fmtEuro, fmtClock, fmtDur, fmtHours, fmtNum,
   MONTHS_LONG, DAYS_LONG,
 } from './ui.js';
 import { on, debounceFrame } from './bus.js';
 import {
   getAll, byKey, getPrefs, setPrefs, sessionsBetween, passesBetween, notesBetween,
 } from './db.js';
+import { registerSettingsSection } from './settings.js';
+import {
+  activeCity, cityId, cityLabel, getWeatherCache, refreshWeather, searchCities, usableForecast, weatherMarks,
+  QUICK_CITIES, RAIN_ICON, RAIN_LABEL,
+} from './weather.js';
 import {
   BILLS, COINS, countTotals, dayKey, dayRange, placePath, people, sessionDurationMs, denomLabel, rate as perHourRate, manualMsOf,
 } from './model.js';
@@ -141,6 +147,46 @@ export function monthGrid(year, month) {
   return weeks;
 }
 
+// Días ocultos (prefs.calHiddenDays): números 0 = lunes … 6 = domingo, como las columnas de monthGrid.
+// Limpia el valor guardado y nunca deja ocultos los 7.
+export function normHiddenDays(v) {
+  const set = new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6));
+  return set.size >= 7 ? new Set() : set;
+}
+
+// Filas del mes con los días ocultos quitados y el total de cada semana (lunes a domingo, solo días de este mes).
+// Los días ocultos no se ven pero su dinero sí suma en el total semanal (hiddenCents dice cuánto).
+// Devuelve [{cells:[número|null] (solo columnas visibles), cents, hiddenCents, counted}]; quita las filas sin
+// ningún día visible del mes y sin dinero.
+export function monthWeeks(year, month, days, hidden = new Set()) {
+  const hid = hidden instanceof Set ? hidden : normHiddenDays(hidden);
+  const prefix = monthPrefix(year, month) + '-';
+  const out = [];
+  for (const week of monthGrid(year, month)) {
+    let cents = 0; let hiddenCents = 0; let counted = false; let visible = 0;
+    week.forEach((n, i) => {
+      if (n == null) return;
+      if (!hid.has(i)) visible++;
+      const d = days.get(prefix + String(n).padStart(2, '0'));
+      if (d && d.counts) {
+        cents += d.cents; counted = true;
+        if (hid.has(i)) hiddenCents += d.cents;
+      }
+    });
+    if (!visible && !counted) continue;
+    out.push({ cells: week.filter((_, i) => !hid.has(i)), cents, hiddenCents, counted });
+  }
+  return out;
+}
+
+// Total de la semana para la columna estrecha: euros redondeados ('313', '1,2k').
+export function weekAmount(cents) {
+  const e = cents / 100;
+  if (Math.round(e) >= 10000) return fmtNum(Math.round(e / 1000)) + 'k';
+  if (Math.round(e) >= 1000) return fmtNum(Math.floor(e / 100) / 10, 1) + 'k';
+  return fmtNum(Math.round(e), 0);
+}
+
 // Devuelve una función valor -> nivel de calor 0..4 según los cuantiles de los valores (> 0).
 export function heatScale(values) {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
@@ -226,9 +272,11 @@ export async function mountCalendar(el) {
   async function render() {
     const seq = ++renderSeq;
     const prefs = await getPrefs();
-    const days = await loadData(state.year);
+    const [days, wxCache] = await Promise.all([loadData(state.year), getWeatherCache().catch(() => null)]);
     if (seq !== renderSeq) return;
     const scope = prefs.calHeatScope === 'year' ? 'year' : 'month';
+    const hidden = normHiddenDays(prefs.calHiddenDays);
+    const wxDays = usableForecast(wxCache, activeCity(prefs));
     clear(root);
 
     const title = state.view === 'year'
@@ -245,7 +293,7 @@ export async function mountCalendar(el) {
     root.append(segmented([{ value: 'month', label: 'Mes' }, { value: 'year', label: 'Año' }], state.view, (v) => { state.view = v; render(); }));
 
     if (state.view === 'year') renderYear(days);
-    else renderMonth(days, scope);
+    else renderMonth(days, scope, hidden, wxDays);
   }
 
   function summaryCard(sum, label) {
@@ -259,7 +307,7 @@ export async function mountCalendar(el) {
         stat(sum.perHour == null ? '–' : fmtEuro(sum.perHour), 'por hora')));
   }
 
-  function renderMonth(days, scope) {
+  function renderMonth(days, scope, hidden, wxDays) {
     const monthDays = daysOfMonth(days, state.year, state.month);
     const sum = summarize(monthDays);
     root.append(summaryCard(sum, 'Total de ' + MONTHS_LONG[state.month]));
@@ -268,26 +316,41 @@ export async function mountCalendar(el) {
     const level = heatScale(scaleDays.map((d) => d.cents));
     const today = dayKey(Date.now());
     const prefix = monthPrefix(state.year, state.month) + '-';
+    // Lluvia: solo hoy (si aún no he tocado ni contado) y los días que vienen.
+    const wx = weatherMarks(wxDays, today, (k) => { const d = days.get(k); return !!(d && (d.counts || d.sessions)); });
 
-    const grid = h('div', { class: 'cal-grid cal-swipe', role: 'grid' });
-    for (const w of WEEK) grid.append(h('div', { class: 'cal-wd' }, w));
-    for (const week of monthGrid(state.year, state.month)) {
-      for (const n of week) {
+    const cols = [0, 1, 2, 3, 4, 5, 6].filter((i) => !hidden.has(i));
+    const grid = h('div', { class: 'cal-grid cal-swipe', role: 'grid', style: '--cal-cols:' + cols.length });
+    for (const i of cols) grid.append(h('div', { class: 'cal-wd' }, WEEK[i]));
+    grid.append(h('div', { class: 'cal-wd cal-wk-head', title: 'Total de la semana' }, 'Sem.'));
+    let anyHiddenMoney = false;
+    for (const week of monthWeeks(state.year, state.month, days, hidden)) {
+      for (const n of week.cells) {
         if (n == null) { grid.append(h('div', { class: 'cal-cell cal-blank' })); continue; }
         const key = prefix + String(n).padStart(2, '0');
         const d = days.get(key);
         const lv = d ? level(d.cents) : 0;
         const played = d && (d.counts || d.sessions);
-        const label = n + ' de ' + MONTHS_LONG[state.month] + (d && d.counts ? ': ' + fmtEuro(d.cents) : played ? ': tocado, sin contar' : '');
+        const rain = wx.get(key);
+        const label = n + ' de ' + MONTHS_LONG[state.month] + (d && d.counts ? ': ' + fmtEuro(d.cents) : played ? ': tocado, sin contar' : '')
+          + (rain ? ', previsión de ' + RAIN_LABEL[rain] : '');
         grid.append(h('button', {
           class: 'cal-cell heat-' + lv + (key === today ? ' today' : '') + (played ? ' played' : '') + (key > today ? ' future' : ''),
           'aria-label': label,
           onclick: () => openDaySheet(key),
         },
-        h('span', { class: 'cal-amt num' + (d && d.counts && cellAmount(d.cents).length > 5 ? ' long' : '') }, d && d.counts ? cellAmount(d.cents) : ''),
+        d && d.counts
+          ? h('span', { class: 'cal-amt num' + (cellAmount(d.cents).length > 5 ? ' long' : '') }, cellAmount(d.cents))
+          : h('span', { class: 'cal-amt' + (rain ? ' cal-wx' : ''), title: rain ? 'Previsión: ' + RAIN_LABEL[rain] : null }, rain ? RAIN_ICON[rain] : ''),
         h('span', { class: 'cal-day num' }, String(n)),
         d && d.missingCount ? h('span', { class: 'cal-mark', title: 'Sesión sin recuento' }) : null));
       }
+      const extra = week.hiddenCents > 0;
+      if (extra) anyHiddenMoney = true;
+      grid.append(h('div', {
+        class: 'cal-wk num' + (week.counted ? ' has' : ''),
+        'aria-label': week.counted ? 'Semana: ' + fmtEuro(week.cents) + (extra ? ', con ' + fmtEuro(week.hiddenCents) + ' de días ocultos' : '') : 'Semana sin dinero',
+      }, week.counted ? weekAmount(week.cents) : '', extra ? h('span', { class: 'cal-wk-extra', 'aria-hidden': 'true' }, '*') : null));
     }
     root.append(grid);
 
@@ -296,7 +359,9 @@ export async function mountCalendar(el) {
       segmented([{ value: 'month', label: 'el mes' }, { value: 'year', label: 'el año' }], scope, (v) => setPrefs({ calHeatScope: v })),
     ));
     root.append(h('p', { class: 'small muted cal-hint' },
-      h('span', { class: 'cal-mark inline' }), ' sesión sin recuento. Toca un día para ver su resumen.'));
+      h('span', { class: 'cal-mark inline' }), ' sesión sin recuento. Toca un día para ver su resumen.',
+      wx.size ? ' ' + RAIN_ICON.light + ' algo de lluvia, ' + RAIN_ICON.heavy + ' lluvia fuerte.' : '',
+      anyHiddenMoney ? ' * la semana incluye dinero de días ocultos.' : ''));
   }
 
   function renderYear(days) {
@@ -322,11 +387,12 @@ export async function mountCalendar(el) {
   // Se filtra antes de agrupar por frame: si no, un cambio de 'kv' taparía uno de 'counts' en el mismo frame.
   const reRender = debounceFrame(() => render());
   on('change', (c) => {
-    if (!c || ['counts', 'sessions', 'passes'].includes(c.store)) reRender();
+    if (!c || ['counts', 'sessions', 'passes'].includes(c.store) || (c.store === 'kv' && c.id === 'weather')) reRender();
   });
-  on('prefs', () => render());
-  on('tab', (t) => { if (t === 'caja') render(); });
+  on('prefs', () => { render(); refreshWeather(); });
+  on('tab', (t) => { if (t === 'caja') { render(); refreshWeather(); } });
   await render();
+  refreshWeather();
 }
 
 function stat(value, label) {
@@ -504,4 +570,128 @@ export function openDaySheet(key) {
 
 function rate(value, label) {
   return h('div', { class: 'day-rate' }, h('span', { class: 'num day-rate-num' }, value), h('span', { class: 'small muted' }, label));
+}
+
+// ======================================================================
+// Ajustes: días visibles del calendario y ciudad de la previsión
+// ======================================================================
+
+registerSettingsSection({
+  id: 'calendario', title: 'Calendario', order: 70,
+  async render(el) {
+    const draw = async () => {
+      const prefs = await getPrefs();
+      const hidden = normHiddenDays(prefs.calHiddenDays);
+      clear(el);
+      el.append(h('p', { class: 'muted small' }, 'Días que se ven en el mes. Los que quites no salen, pero su dinero sigue sumando en la semana y en el mes.'));
+      const box = h('div', { class: 'cal-days-set', role: 'group', 'aria-label': 'Días visibles' });
+      WEEK.forEach((w, i) => {
+        const shown = !hidden.has(i);
+        box.append(h('button', {
+          class: 'cal-day-tg' + (shown ? ' on' : ''),
+          'aria-pressed': shown ? 'true' : 'false',
+          'aria-label': cap(WEEK_LONG[i]) + (shown ? ': se ve' : ': oculto'),
+          onclick: async () => {
+            const next = new Set(hidden);
+            if (shown) next.add(i); else next.delete(i);
+            if (next.size >= 7) { toast('Deja al menos un día'); return; }
+            await setPrefs({ calHiddenDays: [...next].sort((a, b) => a - b) });
+            draw();
+          },
+        }, h('span', { class: 'cal-day-tg-l' }, w), h('span', { class: 'cal-day-tg-s' }, shown ? 'se ve' : 'oculto')));
+      });
+      el.append(box);
+    };
+    await draw();
+  },
+});
+
+const WEEK_LONG = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+registerSettingsSection({
+  id: 'tiempo', title: 'Tiempo (lluvia)', order: 75,
+  async render(el) {
+    let results = null; let searchMsg = '';
+    const input = h('input', { class: 'input', type: 'search', placeholder: 'Buscar ciudad', enterkeyhint: 'search', autocomplete: 'off' });
+
+    const addCity = async (c) => {
+      const prefs = await getPrefs();
+      const list = Array.isArray(prefs.weatherCities) ? prefs.weatherCities : [];
+      const id = cityId(c);
+      const city = { name: c.name, lat: c.lat, lon: c.lon, region: c.region || '', country: c.country || '' };
+      const next = list.some((x) => cityId(x) === id) ? list : [...list, city];
+      // La que añado pasa a ser la activa.
+      await setPrefs({ weatherCities: next, weatherCityId: id });
+      results = null; searchMsg = ''; input.value = '';
+      draw();
+    };
+
+    const doSearch = async () => {
+      const q = input.value.trim();
+      if (!q) return;
+      searchMsg = 'Buscando…'; results = null; draw();
+      try {
+        results = await searchCities(q);
+        searchMsg = results.length ? '' : 'No encuentro "' + q + '".';
+      } catch (e) {
+        results = null; searchMsg = 'No se pudo buscar. ¿Tienes conexión?';
+      }
+      draw();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
+
+    const draw = async () => {
+      const prefs = await getPrefs();
+      const list = Array.isArray(prefs.weatherCities) ? prefs.weatherCities : [];
+      const active = activeCity(prefs);
+      clear(el);
+      el.append(h('p', { class: 'muted small' },
+        'Pone 🌦️ o 🌧️ en hoy y los próximos días del calendario si se espera lluvia. Para eso se manda a Open-Meteo solo el nombre de la ciudad y sus coordenadas, nada más. Sin ciudades, no se consulta nada.'));
+
+      if (list.length) {
+        el.append(h('div', { class: 'field-label' }, 'Ciudad de la previsión'));
+        const box = h('div', { class: 'wx-cities', role: 'radiogroup' });
+        for (const c of list) {
+          const id = cityId(c);
+          const on = active && cityId(active) === id;
+          box.append(h('div', { class: 'wx-city' },
+            h('button', {
+              class: 'wx-city-pick' + (on ? ' on' : ''), role: 'radio', 'aria-checked': on ? 'true' : 'false',
+              onclick: async () => { await setPrefs({ weatherCityId: id }); draw(); },
+            }, h('span', { class: 'wx-city-dot', 'aria-hidden': 'true' }), h('span', { class: 'wx-city-name' }, c.name,
+              c.region || c.country ? h('span', { class: 'muted small' }, ' · ' + [c.region, c.country].filter(Boolean).join(', ')) : null)),
+            h('button', {
+              class: 'btn btn-sm wx-city-del', 'aria-label': 'Quitar ' + c.name,
+              onclick: async () => {
+                const next = list.filter((x) => cityId(x) !== id);
+                const curId = active ? cityId(active) : null;
+                await setPrefs({ weatherCities: next, weatherCityId: curId === id ? (next[0] ? cityId(next[0]) : null) : curId });
+                draw();
+              },
+            }, 'Quitar')));
+        }
+        el.append(box);
+      } else {
+        el.append(h('p', { class: 'empty' }, 'Sin ciudades: el calendario no enseña el tiempo.'));
+      }
+
+      const quick = QUICK_CITIES.filter((q) => !list.some((x) => cityId(x) === cityId(q)));
+      if (quick.length) {
+        el.append(h('div', { class: 'wx-quick' }, quick.map((q) => h('button', { class: 'btn', onclick: () => addCity(q) }, '+ ' + q.name))));
+      }
+
+      el.append(h('div', { class: 'wx-search' }, input, h('button', { class: 'btn', onclick: doSearch }, 'Buscar')));
+      if (searchMsg) el.append(h('p', { class: 'small muted' }, searchMsg));
+      if (results && results.length) {
+        el.append(h('div', { class: 'wx-results' }, results.map((r) => h('button', { class: 'btn wx-result', onclick: () => addCity(r) }, '+ ' + cityLabel(r)))));
+      }
+    };
+    await draw();
+  },
+});
+
+// Al abrir la app: previsión por detrás, sin esperar (no frena el arranque). En node (pruebas) no hay IndexedDB.
+if (typeof indexedDB !== 'undefined' && typeof window !== 'undefined' && window.setTimeout) {
+  window.setTimeout(() => { refreshWeather(); }, 1500);
+  window.addEventListener('online', () => refreshWeather());
 }

@@ -29,7 +29,8 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 | css/base.css | base | Colores, botones, formularios, hojas |
 | js/tuner.js, js/pitch.js, js/tuning.js, css/tuner.css | Afinador | Afinador cromático. tuning.js: estabilizador puro (mediana, confirmar notas nuevas con 3 lecturas, suavizado de la aguja, verde ±10 con margen hasta 12) y puerta de ruido adaptable |
 | js/play.js, js/session.js, js/places.js, js/notes.js, js/editors.js, js/passes.js, js/repertoire.js, css/play.css | Tocar | Pases, sesiones, sitios, notas, editores, pestaña Pases, repertorio |
-| js/caja.js, js/calendar.js, css/caja.css | Caja | Recuento, calendario, resumen del día |
+| js/caja.js, js/calendar.js, css/caja.css | Caja | Recuento, calendario (escala dorada, total por semana, días ocultos), resumen del día. calendar.js registra en Ajustes "Calendario" (70) y "Tiempo (lluvia)" (75) |
+| js/weather.js | Caja | Previsión de lluvia con Open-Meteo (sin clave). Lógica pura probada en test/weather.test.mjs; no importa ui.js |
 | js/stats.js, js/auto.js, js/export.js, js/xlsx.js, js/datos.js, css/datos.css | Datos | Estadísticas, modo automático, Excel, copia de seguridad |
 | test/*.mjs | todos | Pruebas con node |
 
@@ -95,6 +96,14 @@ Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos
 
 `{key, value}`: 'prefs' (ajustes, ver DEFAULT_PREFS en db.js), 'seeded', 'activePass' (pase en marcha, para no perderlo si se cierra la app), 'currentPlaceId' (sitio elegido ahora), 'autoClosing' (id de la sesión en la que he pulsado "Ir al cierre" en modo automático).
 
+- prefs.calHiddenDays: días ocultos del calendario, 0 = lunes … 6 = domingo (como las columnas de calendar.monthGrid). Nunca los 7. Su dinero sigue sumando en la semana y el mes; en la columna "Sem." un * avisa de que hay dinero de días ocultos. El total semanal solo cuenta los días de ese mes.
+	
+- prefs.weatherCities `[{name, lat, lon, region, country}]` y prefs.weatherCityId (weather.cityId(c) = 'lat,lon' con 3 decimales; si no casa, vale la primera). Vacío por defecto: sin ciudades no sale nada a internet.
+	
+- kv 'weather': `{fetchedAt, city:{name, lat, lon}, days:[{date, precip, prob, code}]}`. weather.refreshWeather() descarga como mucho cada 3 h (al abrir la app, al ir a Caja, al cambiar ajustes y al volver la conexión), sin esperar, con 8 s de límite y 10 min entre reintentos; si falla, se queda la caché sin avisar. Una caché de más de 48 h no se enseña. Al guardar emite 'change' {store:'kv', id:'weather'} y el calendario se redibuja.
+	
+- Lluvia en el calendario (weather.weatherMarks): solo hoy (si aún no hay sesión ni recuento) y los días que vienen. 🌧️ si ≥ 5 mm o código 63, 65, 81, 82, 95-99; 🌦️ si ≥ 1 mm o probabilidad ≥ 60 %. A Open-Meteo solo va el nombre buscado o las coordenadas; las peticiones son de otro origen y sw.js no las toca.
+	
 - prefs.auto.closeWindowMin (por defecto 10 si no existe): en modo automático, minutos antes del final de la franja habitual en que empieza el cierre con las canciones "para el final".
 
 ## Pase en marcha (kv 'activePass')
@@ -117,7 +126,7 @@ Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos
 	
 - session.js: `getCurrentSession()`, `startSession()`, `endSession()`, `ensureSessionForPass()`, `checkAutoClose()`.
 	
-- Exportaciones de más (bloque Tocar): session.js también saveActivePass, finalizeActivePass, renumberSession, repointPlace; places.js también suggestNearbyPlace, getPlacesMap, setCurrentPlaceId. caja.js: openCountEditor, openPhotoViewer, countsOfSession; calendar.js: openDaySheet.
+- Exportaciones de más (bloque Tocar): session.js también saveActivePass, finalizeActivePass, renumberSession, repointPlace; places.js también suggestNearbyPlace, getPlacesMap, setCurrentPlaceId. caja.js: openCountEditor, openPhotoViewer, countsOfSession; calendar.js: openDaySheet, monthWeeks, normHiddenDays; weather.js: refreshWeather, getWeatherCache, searchCities y la lógica pura.
 	
 - stats.js y la lógica de auto.js no importan ui.js de forma estática (ui.js usa window al cargar): así se prueban en node. La presentación de estadísticas está en datos.js.
 	
@@ -125,7 +134,7 @@ Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos
 	
 - session.js `overlapsOther(sesión, sesiones)`: el editor de sesión no guarda si se solapa con otra o si el fin es anterior al inicio (tampoco el de pase).
 	
-- settings.js: `registerSettingsSection({id, title, order, render(el)})`. Orden: 10 Repertorio, 20 Pases y sesiones, 30 Afinador, 40 Notas, 50 Modo automático, 60 Sitios, 90 Apariencia.
+- settings.js: `registerSettingsSection({id, title, order, render(el)})`. Orden: 10 Repertorio, 20 Pases y sesiones, 30 Afinador, 40 Notas, 50 Modo automático, 60 Sitios, 70 Calendario, 75 Tiempo (lluvia), 90 Apariencia.
 	
 - Eventos del bus: 'change' {store, id, op}, 'prefs', 'tab', 'active-pass', 'db-blocked' (otra ventana bloquea la base), 'tick' now (reloj común cada 250 ms, lo emite app.js; lo usan la barra de arriba y Tocar).
 	

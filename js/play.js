@@ -64,12 +64,23 @@ async function refreshProposal() {
   const skip = [...S.skip];
   if (S.active) skip.push(S.active.songId);
   const key = [S.session?.id, S.sessPasses.length, last?.id, last?.songId, skip.join(','), S.autoClosing,
-    S.songs.map((s) => s.id).join(','), JSON.stringify(auto)].join('|');
+    S.songs.map((s) => s.id).join(','), JSON.stringify(auto), S.prefs.sortLeastRecent].join('|');
   if (key === S.proposalKey && S.songs.some((s) => s.id === S.proposal)) return;
   S.proposalKey = key;
   try {
     let id = await proposeNext({ sessionId: S.session?.id ?? null, skip });
     if (!id && S.skip.length) { S.skip = []; id = await proposeNext({ sessionId: S.session?.id ?? null, skip: S.active ? [S.active.songId] : [] }); }
+    // Filtro "Lo que llevo más sin tocar" con el automático puesto: la propuesta pasa a ser la que
+    // más llevo sin tocar (sin apagar el automático ni empezar nada). Se respeta la apertura al
+    // empezar la sesión, las excluidas de hoy y que las de final sean solo para el cierre.
+    if (id && S.prefs.sortLeastRecent && S.sessPasses.length) {
+      const today = dayKey(Date.now());
+      const excluded = new Set(auto.excluded?.date === today ? auto.excluded.songIds || [] : []);
+      const closing = !!S.session && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing });
+      const pick = sortSongs(S.songs, songStats(S.sessPasses), true)
+        .find((x) => !x.archived && !excluded.has(x.id) && !skip.includes(x.id) && (closing || !x.isCloser));
+      if (pick) id = pick.id;
+    }
     S.proposal = id;
   } catch (e) {
     S.proposal = null;
@@ -408,8 +419,13 @@ function buildPanel() {
   const a = S.active;
   const coinNum = h('span', { class: 'big-num num' }, String(a.coins));
   const billNum = h('span', { class: 'big-num num' }, String(a.bills));
-  const coinBtn = h('button', { class: 'coin-btn', 'aria-label': 'Moneda' }, h('span', { class: 'coin-ico' }, '🪙'), coinNum);
-  const billBtn = h('button', { class: 'bill-btn', 'aria-label': 'Billete' }, h('span', { class: 'bill-ico' }, '💵'), billNum);
+  // Con texto, no solo el dibujo: cada toque es una persona que te da (con moneda o con billete).
+  const coinBtn = h('button', { class: 'coin-btn', 'aria-label': 'Una persona con moneda' },
+    h('span', { class: 'tap-label' }, h('b', {}, '1 persona'), ' · moneda'),
+    h('span', { class: 'tap-main' }, h('span', { class: 'coin-ico' }, '🪙'), coinNum));
+  const billBtn = h('button', { class: 'bill-btn', 'aria-label': 'Una persona con billete' },
+    h('span', { class: 'tap-label' }, h('b', {}, '1 persona'), ' · billete'),
+    h('span', { class: 'tap-main' }, h('span', { class: 'bill-ico' }, '💵'), billNum));
   coinBtn.addEventListener('click', () => tap('coin', coinBtn));
   billBtn.addEventListener('click', () => tap('bill', billBtn));
   const countdown = h('div', { class: 'countdown num' }, '');

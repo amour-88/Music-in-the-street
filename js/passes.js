@@ -1,4 +1,5 @@
 // Pestaña Pases: todo lo tocado por día (el más reciente arriba), numerado 1, 2, 3… por día y editable.
+// Dentro del día, cada sesión es un desplegable (toca la cabecera para plegarla) y lo último tocado va arriba.
 import { passesBetween, sessionsBetween, byIndex, getAll } from './db.js';
 import { on } from './bus.js';
 import { people, dayKey, dayRange, placePath, ORIGIN_LABEL } from './model.js';
@@ -8,6 +9,13 @@ import { openPassEditor, openSessionEditor } from './editors.js';
 const STEP_DAYS = 30;
 let days = STEP_DAYS;
 let root = null;
+
+// Sesiones plegadas (día|sesión). Se recuerda en el móvil; es solo cómo se ve, no son datos.
+const COLLAPSED_KEY = 'calle-pases-plegadas';
+const collapsed = new Set((() => { try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'); } catch (e) { return []; } })());
+function saveCollapsed() {
+  try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed].slice(-200))); } catch (e) { /* nada */ }
+}
 
 function startOfDaysAgo(n) {
   const d = new Date();
@@ -52,33 +60,60 @@ async function render() {
       h('header', { class: 'pday-head' },
         h('div', { class: 'pday-title' }, cap(fmtDay(ds)), h('span', { class: 'muted pday-wd' }, fmtDay(ds) === 'hoy' || fmtDay(ds) === 'ayer' ? ' · ' + DAYS_LONG[new Date(ds).getDay()] : '')),
         h('div', { class: 'pday-sum num' }, plural(list.length, 'pase') + ' · ' + plural(pp, 'persona') + ' · ' + coins + ' 🪙 · ' + bills + ' 💵')));
-    let n = 0;
-    let lastSess;
+    // Número de cada pase en el día (1, 2, 3… por orden de hora), aunque se enseñen al revés.
+    const num = new Map(list.map((p, i) => [p.id, i + 1]));
+    // Grupos por sesión: la más reciente arriba y, dentro, lo último tocado arriba.
+    const groups = new Map();
     for (const p of list) {
-      n++;
-      if (p.sessionId !== lastSess) {
-        lastSess = p.sessionId;
-        const s = sessById.get(p.sessionId);
-        if (s) {
-          const sp = list.filter((x) => x.sessionId === s.id);
-          day.append(h('button', { class: 'psess', onclick: () => openSessionEditor(s.id) },
-            h('span', {}, cap(s.slot) + ' · ' + fmtClock(s.startedAt) + '–' + (s.endedAt ? fmtClock(s.endedAt) : 'en marcha') +
-              (s.endedAt ? ' · ' + fmtDur(s.endedAt - s.startedAt) : '')),
-            h('span', { class: 'muted' }, (s.placeId && places.get(s.placeId) ? placePath(s.placeId, places) + ' · ' : '') +
-              sp.reduce((a, x) => a + people(x), 0) + ' pers. ✎')));
-        }
+      const g = sessById.has(p.sessionId) ? p.sessionId : 'none';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(p);
+    }
+    const order = [...groups.entries()].sort((a, b) => b[1][b[1].length - 1].startedAt - a[1][a[1].length - 1].startedAt);
+    for (const [gid, gp] of order) {
+      const s = sessById.get(gid);
+      const key = k + '|' + gid;
+      const isOpen = !collapsed.has(key);
+      const gPeople = gp.reduce((a, x) => a + people(x), 0);
+      const gCoins = gp.reduce((a, x) => a + (x.coins || 0), 0);
+      const gBills = gp.reduce((a, x) => a + (x.bills || 0), 0);
+      const title = s
+        ? cap(s.slot) + ' · ' + fmtClock(s.startedAt) + '–' + (s.endedAt ? fmtClock(s.endedAt) : 'en marcha') + (s.endedAt ? ' · ' + fmtDur(s.endedAt - s.startedAt) : '')
+        : 'Sin sesión';
+      const sub = (s && s.placeId && places.get(s.placeId) ? placePath(s.placeId, places) + ' · ' : '') +
+        plural(gp.length, 'pase') + ' · ' + plural(gPeople, 'persona') + ' · ' + gCoins + ' 🪙 · ' + gBills + ' 💵';
+      const body = h('div', { class: 'psess-body', hidden: !isOpen });
+      const toggle = h('button', {
+        class: 'psess-toggle', 'aria-expanded': String(isOpen),
+        'aria-label': (isOpen ? 'Plegar ' : 'Desplegar ') + title,
+        onclick: () => {
+          const open = body.hidden;
+          body.hidden = !open;
+          if (open) collapsed.delete(key); else collapsed.add(key);
+          saveCollapsed();
+          toggle.setAttribute('aria-expanded', String(open));
+          toggle.setAttribute('aria-label', (open ? 'Plegar ' : 'Desplegar ') + title);
+          head.classList.toggle('closed', !open);
+        },
+      },
+      h('span', { class: 'psess-chev', 'aria-hidden': 'true' }, '▾'),
+      h('span', { class: 'psess-txt' }, h('span', { class: 'psess-title' }, title), h('span', { class: 'muted psess-sub' }, sub)));
+      const head = h('div', { class: 'psess' + (isOpen ? '' : ' closed') }, toggle,
+        s ? h('button', { class: 'psess-edit', 'aria-label': 'Editar la sesión', onclick: () => openSessionEditor(s.id) }, '✎') : null);
+      for (const p of [...gp].reverse()) {
+        const place = p.placeId && places.get(p.placeId) ? places.get(p.placeId).name : '';
+        body.append(h('button', { class: 'prow', onclick: () => openPassEditor(p.id) },
+          h('span', { class: 'prow-n num' }, String(num.get(p.id))),
+          h('span', { class: 'prow-main' },
+            h('span', { class: 'prow-song' }, p.songName),
+            h('span', { class: 'prow-sub muted' }, fmtClock(p.startedAt) + '–' + fmtClock(p.endedAt) +
+              (p.origin && p.origin !== 'manual' ? ' · ' + ORIGIN_LABEL[p.origin] : '') + (place ? ' · ' + place : '') +
+              (p.note ? ' · 📝' : ''))),
+          h('span', { class: 'prow-count' },
+            h('span', { class: 'prow-people num' }, String(people(p))),
+            h('span', { class: 'prow-cb num muted' }, p.coins + '🪙 ' + p.bills + '💵'))));
       }
-      const place = p.placeId && places.get(p.placeId) ? places.get(p.placeId).name : '';
-      day.append(h('button', { class: 'prow', onclick: () => openPassEditor(p.id) },
-        h('span', { class: 'prow-n num' }, String(n)),
-        h('span', { class: 'prow-main' },
-          h('span', { class: 'prow-song' }, p.songName),
-          h('span', { class: 'prow-sub muted' }, fmtClock(p.startedAt) + '–' + fmtClock(p.endedAt) +
-            (p.origin && p.origin !== 'manual' ? ' · ' + ORIGIN_LABEL[p.origin] : '') + (place ? ' · ' + place : '') +
-            (p.note ? ' · 📝' : ''))),
-        h('span', { class: 'prow-count' },
-          h('span', { class: 'prow-people num' }, String(people(p))),
-          h('span', { class: 'prow-cb num muted' }, p.coins + '🪙 ' + p.bills + '💵'))));
+      day.append(h('div', { class: 'psess-group' }, head, body));
     }
     frag.append(day);
   }

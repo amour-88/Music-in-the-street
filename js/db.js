@@ -173,6 +173,9 @@ export const DEFAULT_PREFS = {
     'sitio ocupado', 'me cambié de sitio', 'me fui antes', 'problema de sonido'],
   sortLeastRecent: false,     // ordenar la lista poniendo arriba lo que llevo más sin tocar
   calHeatScope: 'month',      // intensidad del calendario por 'month' o 'year'
+  calHiddenDays: [],          // días de la semana ocultos en el calendario: 0 = lunes … 6 = domingo
+  weatherCities: [],          // ciudades para la previsión de lluvia: [{name, lat, lon, region, country}]
+  weatherCityId: null,        // ciudad activa: weather.cityId(c) = 'lat,lon' con 3 decimales
   // Modo automático
   auto: {
     enabled: false,
