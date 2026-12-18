@@ -202,13 +202,14 @@ export async function mountTuner(el) {
       lastDetect = now;
       running.analyser.getFloatTimeDomainData(running.buf);
       const rms = rmsOf(running.buf);
-      let voiced = false;
       if (gate.pass(rms)) {
         const res = detectPitch(running.buf, running.ctx.sampleRate);
         const nf = res && noteFromFreq(res.freq, prefs.aRef);
-        if (nf && stab.feed(nf.exact, res.clarity, now)) { lastFreq = res.freq; voiced = true; }
+        if (nf && stab.feed(nf.exact, res.clarity, now)) lastFreq = res.freq;
+        else stab.heard(now); // suena algo sin nota clara: se mantiene la última nota
+      } else {
+        gate.learn(rms);      // solo lo flojo enseña cuánto ruido de fondo hay
       }
-      if (!voiced) gate.learn(rms);
     }
     paintReading(now);
   }

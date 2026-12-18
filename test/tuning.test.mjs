@@ -102,5 +102,22 @@ function rng(seed) {
   ok(g.pass(0.2), 'la trompeta (mucho más fuerte) pasa');
 }
 
+// 9. Hablar mucho rato no deja el afinador sordo: la puerta no sube de su tope
+{
+  const g = createGate();
+  for (let i = 0; i < 500; i++) g.learn(0.15);
+  ok(g.pass(0.08), 'tras mucho ruido fuerte, la trompeta sigue pasando');
+}
+
+// 10. Mientras sigue sonando algo sin nota clara, la nota no se borra
+{
+  const st = createStabilizer();
+  let t = 0;
+  for (let i = 0; i < 10; i++) { t += 40; st.feed(60, 0.95, t); }
+  for (let i = 0; i < 75; i++) { t += 40; st.heard(t); }
+  ok(st.step(t) !== null, 'con sonido continuo (3 s) la nota sigue en pantalla');
+  ok(st.step(t + 2000) === null, 'al callarse, se borra');
+}
+
 console.log(`${checks - fails}/${checks} comprobaciones bien`);
 if (fails) process.exit(1);

@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que funcione sin conexión.
 // Al cambiar cualquier archivo de la app, sube VERSION para que el móvil se actualice.
-const VERSION = 'calle-v18';
+const VERSION = 'calle-v19';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
