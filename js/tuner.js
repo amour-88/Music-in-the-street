@@ -115,7 +115,8 @@ export async function mountTuner(el) {
       return;
     }
     const top = document.querySelector('.topbar')?.offsetHeight || 0;
-    const tab = document.querySelector('.tabbar')?.offsetHeight || 0;
+    // Hueco reservado para la barra flotante de abajo (no su altura: también lleva margen).
+    const tab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabbar-h')) || 0;
     const avail = Math.max(110, Math.floor(window.innerHeight - top - tab - dock.h - 16));
     root.classList.toggle('compact', avail < 190);
     root.classList.toggle('mid', avail >= 190 && avail < 340);

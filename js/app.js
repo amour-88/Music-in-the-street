@@ -30,7 +30,10 @@ async function mount(tab) {
 export async function showTab(tab) {
   if (!TITLES[tab]) tab = 'tocar';
   for (const v of document.querySelectorAll('.view')) v.hidden = v.dataset.tab !== tab;
-  for (const b of document.querySelectorAll('.tab')) {
+  const tabs = [...document.querySelectorAll('.tab')];
+  const i = tabs.findIndex((b) => b.dataset.tab === tab);
+  if (i >= 0) document.getElementById('tabbar').style.setProperty('--i', String(i));
+  for (const b of tabs) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
