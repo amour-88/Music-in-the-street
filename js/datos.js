@@ -371,7 +371,10 @@ function drawSections() {
     if (sec.id !== 'exportar' && stats && !stats.totals.passes && !stats.totals.sessions && !stats.totals.euros) continue;
     const body = h('div', { class: 'datos-sec-body' });
     bodies[sec.id] = body;
-    const det = h('details', { class: 'datos-sec', open: state.open[sec.id] }, h('summary', {}, sec.title), body);
+    // Resumen y Exportar van siempre abiertos: su cabecera no los pliega.
+    const fixed = !SOLO.has(sec.id);
+    const det = h('details', { class: 'datos-sec' + (fixed ? ' fixed' : ''), open: fixed || state.open[sec.id] },
+      h('summary', fixed ? { onclick: (e) => e.preventDefault(), tabindex: '-1' } : {}, sec.title), body);
     let built = false;
     const build = () => { if (built) return; built = true; body.append(BUILDERS[sec.id](stats)); };
     dets[sec.id] = det;

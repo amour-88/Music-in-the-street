@@ -438,7 +438,7 @@ function buildPanel() {
     h('div', { class: 'pass-head' },
       h('div', { class: 'pass-song' },
         h('div', { class: 'pass-name' }, a.songName),
-        h('div', { class: 'pass-sub muted' }, (a.versionName ? a.versionName + ' · ' : '') + '#' + a.position + ' de la sesión' +
+        h('div', { class: 'pass-sub muted' }, (a.versionName ? a.versionName + ' · ' : '') + 'pase ' + a.position +
           (a.origin === 'request' ? ' · petición' : a.origin === 'auto' ? ' · automático' : ''))),
       countdown,
       minButton()),

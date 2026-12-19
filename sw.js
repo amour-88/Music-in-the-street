@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que funcione sin conexión.
 // Al cambiar cualquier archivo de la app, sube VERSION para que el móvil se actualice.
-const VERSION = 'calle-v25';
+const VERSION = 'calle-v36';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
@@ -35,8 +35,11 @@ self.addEventListener('fetch', (e) => {
       // no-cache: pregunta siempre al servidor; si no, la caché del navegador (10 min en GitHub)
       // podría colar un archivo viejo junto a otros nuevos y la app no arrancaría.
       // (Una petición de navegación no admite opciones: se pide por su dirección.)
+      // Pedida por su dirección, una redirección (p. ej. la carpeta sin "/" del final) llega ya seguida:
+      // esa respuesta no vale para una navegación ni se guarda; se manda al navegador a la dirección buena.
       const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then((res) => {
-        if (res && res.ok) cache.put(req, res.clone());
+        if (res && res.redirected && req.mode === 'navigate') return Response.redirect(res.url, 302);
+        if (res && res.ok && !res.redirected) cache.put(req, res.clone());
         return res;
       }).catch(() => null);
       if (cached) { e.waitUntil(net); return cached; }

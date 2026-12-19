@@ -97,6 +97,11 @@ async function init() {
   });
 
   await showTab((location.hash || '#tocar').slice(1));
+  // Si solo cambia el #pestaña de la dirección (atrás del navegador, un enlace), cambiar de pestaña.
+  window.addEventListener('hashchange', () => {
+    const tab = (location.hash || '#tocar').slice(1);
+    if (!document.querySelector('.view[data-tab="' + tab + '"]:not([hidden])')) showTab(tab);
+  });
 
   on('change', (c) => { if (c.store === 'sessions') { refreshWakeLock(); refreshTopClock(); } });
   on('prefs', (p) => applyTheme(p.theme));

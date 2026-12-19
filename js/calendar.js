@@ -11,7 +11,7 @@ import {
 import { registerSettingsSection } from './settings.js';
 import {
   activeCity, cityId, cityLabel, getWeatherCache, refreshWeather, searchCities, usableForecast, weatherMarks,
-  QUICK_CITIES, RAIN_ICON, RAIN_LABEL,
+  QUICK_CITIES, skyOf,
 } from './weather.js';
 import {
   BILLS, COINS, countTotals, dayKey, dayRange, placePath, people, sessionDurationMs, denomLabel, rate as perHourRate, manualMsOf,
@@ -183,7 +183,7 @@ export function monthWeeks(year, month, days, hidden = new Set()) {
 export function weekAmount(cents) {
   const e = cents / 100;
   if (Math.round(e) >= 10000) return fmtNum(Math.round(e / 1000)) + 'k';
-  if (Math.round(e) >= 1000) return fmtNum(Math.floor(e / 100) / 10, 1) + 'k';
+  if (Math.round(e) >= 1000) return fmtNum(Math.floor(Math.round(e) / 100) / 10, 1) + 'k';
   return fmtNum(Math.round(e), 0);
 }
 
@@ -218,10 +218,13 @@ export function songSummary(passes) {
 }
 
 // '48,30' sin símbolo y sin decimales si es redondo y muy grande (para que quepa en la celda)
+// Dinero de la casilla del día, como en las etiquetas de precio: euros grandes y céntimos pequeños
+// arriba (104⁹³). Desde 1.000 € se acorta con k (1,2k), como en las apps de bancos.
+// Devuelve {euros, cents} (cents '' si no van).
 export function cellAmount(cents) {
-  const e = cents / 100;
-  if (e >= 1000) return fmtNum(Math.round(e), 0);
-  return fmtEuro(cents, { symbol: false });
+  const c = Math.round(cents);
+  if (c >= 99950) return { euros: weekAmount(c), cents: '' };
+  return { euros: fmtNum(Math.floor(c / 100), 0), cents: String(c % 100).padStart(2, '0') };
 }
 
 // ======================================================================
@@ -340,7 +343,11 @@ export async function mountCalendar(el) {
           onclick: () => openDaySheet(key),
         },
         d && d.counts
-          ? h('span', { class: 'cal-amt num' + (cellAmount(d.cents).length > 5 ? ' long' : '') }, cellAmount(d.cents))
+          ? (() => {
+            const a = cellAmount(d.cents);
+            return h('span', { class: 'cal-amt num' + (a.euros.length > 3 ? ' long' : '') }, a.euros,
+              a.cents ? h('sup', { class: 'cal-cts', 'aria-hidden': 'true' }, a.cents) : null);
+          })()
           : h('span', { class: 'cal-amt' + (sky ? ' cal-wx' + (sky.rain ? ' wx-rain' : '') : ''), title: sky ? 'Previsión: ' + sky.label : null }, sky ? sky.icon : ''),
         h('span', { class: 'cal-day num' }, String(n)),
         d && d.missingCount ? h('span', { class: 'cal-mark', title: 'Sesión sin recuento' }) : null));
@@ -350,7 +357,11 @@ export async function mountCalendar(el) {
       grid.append(h('div', {
         class: 'cal-wk num' + (week.counted ? ' has' : ''),
         'aria-label': week.counted ? 'Semana: ' + fmtEuro(week.cents) + (extra ? ', con ' + fmtEuro(week.hiddenCents) + ' de días ocultos' : '') : 'Semana sin dinero',
-      }, week.counted ? weekAmount(week.cents) : '', extra ? h('span', { class: 'cal-wk-extra', 'aria-hidden': 'true' }, '*') : null));
+      }, week.counted
+        ? h('span', { class: 'cal-wk-pill' },
+          h('span', {}, weekAmount(week.cents), extra ? h('span', { class: 'cal-wk-extra', 'aria-hidden': 'true' }, '*') : null),
+          h('span', { class: 'cal-wk-eur', 'aria-hidden': 'true' }, '€'))
+        : ''));
     }
     root.append(grid);
 
@@ -360,7 +371,7 @@ export async function mountCalendar(el) {
     ));
     root.append(h('p', { class: 'small muted cal-hint' },
       h('span', { class: 'cal-mark inline' }), ' sesión sin recuento. Toca un día para ver su resumen.',
-      wx.size ? ' Tiempo previsto en hoy y los próximos días: ☀️ sol, 🌤️ algo de nubes, ☁️ nublado, 🌫️ niebla, 🌂 posible llovizna, ' + RAIN_ICON.light + ' algo de lluvia, ' + RAIN_ICON.heavy + ' lluvia fuerte, ⛈️ tormenta, ❄️ nieve.' : '',
+      wx.size ? ' Los iconos son el tiempo previsto: toca el día para verlo en detalle.' : '',
       anyHiddenMoney ? ' * la semana incluye dinero de días ocultos.' : ''));
   }
 
@@ -420,9 +431,10 @@ export function openDaySheet(key) {
 
   async function render() {
     const my = ++seq;
-    const [sessions, passes, notes, counts, places] = await Promise.all([
+    const [sessions, passes, notes, counts, places, wxCache, prefs] = await Promise.all([
       sessionsBetween(start, end), passesBetween(start, end), notesBetween(start, end),
       byKey('counts', 'date', key), getAll('places'),
+      getWeatherCache().catch(() => null), getPrefs(),
     ]);
     if (my !== seq) return;
     const placesById = new Map(places.map((p) => [p.id, p]));
@@ -435,9 +447,29 @@ export function openDaySheet(key) {
     urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
     clear(wrap);
 
+    // Tiempo previsto (hoy y días que vienen, si hay ciudad puesta en Ajustes).
+    if (key >= dayKey(Date.now())) {
+      const city = activeCity(prefs);
+      const fc = usableForecast(wxCache, city).find((x) => x.date === key);
+      const sky = skyOf(fc);
+      if (sky) {
+        const bits = [];
+        if (fc.prob != null) bits.push(Math.round(fc.prob) + ' % de lluvia');
+        if (fc.precip) bits.push(fmtNum(fc.precip, 1) + ' mm');
+        wrap.append(h('div', { class: 'card day-wx' },
+          h('span', { class: 'day-wx-icon', 'aria-hidden': 'true' }, sky.icon),
+          h('div', {},
+            h('div', { class: 'day-wx-label' }, sky.label[0].toUpperCase() + sky.label.slice(1)),
+            h('div', { class: 'small muted' }, [city.name, ...bits].join(' · ')))));
+      }
+    }
+
     const day = aggregateDays(counts, sessions).get(key);
     if (!day) {
-      wrap.append(h('p', { class: 'empty' }, 'Este día no tocaste. Si tienes el recuento apuntado, pulsa "Contar caja".'));
+      const today = dayKey(Date.now());
+      wrap.append(h('p', { class: 'empty' }, key > today ? 'Este día aún no ha llegado.'
+        : key === today ? 'Hoy aún no has tocado.'
+        : 'Este día no tocaste. Si tienes el recuento apuntado, pulsa "Contar caja".'));
       return;
     }
 

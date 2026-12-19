@@ -114,6 +114,10 @@ ok(rainLevel(null) === null, 'sin día: nada');
   ok(C.monthWeeks(2026, 1, new Map([day('2026-02-01', 500)]), C.normHiddenDays([6]))[0].cents === 500, 'fila sin días visibles pero con dinero: se queda');
   ok(C.normHiddenDays([0, 1, 2, 3, 4, 5, 6]).size === 0, 'no se pueden ocultar los 7');
   ok(C.normHiddenDays(['5', 9, -1, 5]).size === 1, 'limpia valores raros');
+  { const a = C.cellAmount(10493), b = C.cellAmount(5000), k = C.cellAmount(123456);
+    ok(a.euros === '104' && a.cents === '93' && b.cents === '00' && k.euros === '1,2k' && k.cents === '', 'cifra del día: euros y céntimos pequeños, k desde 1.000'); }
+  { const a = C.cellAmount(99949), b = C.cellAmount(99950);
+    ok(a.euros === '999' && a.cents === '49' && b.euros === '1,0k' && b.cents === '', 'cifra del día: el k empieza en 999,50 €'); }
   ok(C.weekAmount(31250) === '313' && C.weekAmount(0) === '0' && C.weekAmount(123456) === '1,2k', 'formato del total semanal');
 }
 

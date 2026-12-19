@@ -19,7 +19,8 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 | Archivo | Bloque | Qué hace |
 | --- | --- | --- |
 | index.html | base | Estructura: barra de arriba, cuatro vistas, barra de pestañas |
-| sw.js | base | Caché sin conexión. Lista ASSETS: todo archivo nuevo va aquí. Subir VERSION en cada cambio |
+| sw.js | base | Caché sin conexión (primero la caché, por detrás la red con no-cache; las navegaciones se piden por su dirección y una redirección no se guarda). Lista ASSETS: todo archivo nuevo va aquí. Subir VERSION en cada cambio |
+| js/boot.js | base | Script clásico (no módulo) que index.html carga antes de app.js: registra sw.js, recarga al llegar una versión nueva (esperando a que no haya ninguna hoja abierta) y, si al arrancar falla la carga de un módulo, pide la versión nueva y recarga una sola vez (marca 'calle-boot-retry' en sessionStorage; solo los primeros 15 s) |
 | js/app.js | base | Arranque, pestañas, pantalla encendida con sesión abierta, cronómetro de sesión y botón ☀/🌙 en la barra de arriba |
 | js/bus.js | base | Eventos: on(tipo, fn), emit(tipo, dato) |
 | js/db.js | base | IndexedDB, ajustes (getPrefs/setPrefs), datos iniciales, consultas comunes |
@@ -29,7 +30,7 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 | css/base.css | base | Colores, botones, formularios, hojas |
 | js/tuner.js, js/pitch.js, js/tuning.js, css/tuner.css | Afinador | Afinador cromático. tuning.js: estabilizador puro (mediana, confirmar notas nuevas con 3 lecturas, suavizado de la aguja, verde ±10 con margen hasta 12) y puerta de ruido adaptable |
 | js/play.js, js/session.js, js/places.js, js/notes.js, js/editors.js, js/passes.js, js/repertoire.js, css/play.css | Tocar | Pases, sesiones, sitios, notas, editores, pestaña Pases, repertorio |
-| js/caja.js, js/calendar.js, css/caja.css | Caja | Recuento, calendario (escala dorada, total por semana, días ocultos), resumen del día. calendar.js registra en Ajustes "Calendario" (70) y "Tiempo (lluvia)" (75) |
+| js/caja.js, js/calendar.js, css/caja.css | Caja | Recuento, calendario (escala de grises heat-0..4 en caja.css, total por semana en ficha, días ocultos). calendar.cellAmount(cents) devuelve {euros, cents} (cents '' desde 999,50 €, que sale con k); weekAmount(cents) devuelve texto. Resumen del día. calendar.js registra en Ajustes "Calendario" (70) y "Tiempo (lluvia)" (75) |
 | js/weather.js | Caja | Previsión de lluvia con Open-Meteo (sin clave). Lógica pura probada en test/weather.test.mjs; no importa ui.js |
 | js/stats.js, js/auto.js, js/export.js, js/xlsx.js, js/datos.js, css/datos.css | Datos | Estadísticas, modo automático, Excel, copia de seguridad |
 | test/*.mjs | todos | Pruebas con node |

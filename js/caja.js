@@ -125,10 +125,15 @@ export async function openCountEditor({ id = null, date = null, sessionId } = {}
     renderRates();
   }
 
+  let sessSeq = 0;
   async function renderSessions() {
-    clear(sessBox);
+    const my = ++sessSeq;
     const others = c.id || existing?.id;
     const countsOfDay = await byKey('counts', 'date', c.date);
+    // Dos dibujos seguidos (dos toques rápidos) no deben duplicar la lista: vale solo el último,
+    // y se vacía después de esperar a la base de datos.
+    if (my !== sessSeq) return;
+    clear(sessBox);
     const taken = new Set(countsOfDay.filter((x) => x.id !== others && x.sessionId).map((x) => x.sessionId));
     for (const s of sessions) {
       sessBox.append(h('button', {

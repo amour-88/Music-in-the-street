@@ -16,6 +16,8 @@
 .datos-sec > summary::-webkit-details-marker { display: none; }
 .datos-sec > summary::after { content: "›"; margin-left: auto; font-size: 26px; color: var(--muted); transition: transform .15s; }
 .datos-sec[open] > summary::after { transform: rotate(90deg); }
+.datos-sec.fixed > summary { cursor: default; }
+.datos-sec.fixed > summary::after { content: none; }
 .datos-sec-body { padding: 0 12px 14px; }
 .datos-sec-body .segmented { margin-bottom: 10px; }
 .dt-h3 { font-size: 16px; margin: 16px 2px 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
@@ -25,7 +27,7 @@
 .stat-tile { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
 .stat-tile.key { grid-column: 1 / -1; background: var(--accent); color: var(--accent-ink); }
 .stat-tile.key .stat-label { color: inherit; opacity: .85; }
-.stat-value { font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -.025em; }
+.stat-value { font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -.025em; white-space: nowrap; }
 .stat-tile.key .stat-value { font-size: 34px; }
 .stat-label { font-size: 14px; color: var(--muted); font-weight: 600; }
 @media (min-width: 480px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
