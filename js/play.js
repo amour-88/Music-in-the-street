@@ -8,7 +8,7 @@ import {
 } from './ui.js';
 import {
   startSession, endSession, ensureSessionForPass, checkAutoClose, saveActivePass,
-  buildActivePass, tapActive, undoActive, songStats, sortSongs,
+  buildActivePass, tapActive, undoActive, songStats, sortSongs, leastRecentProposal,
 } from './session.js';
 import { openPlacePicker, getCurrentPlaceId, setCurrentPlaceId } from './places.js';
 import { openPassEditor, openNoteEditor, openSessionEditor } from './editors.js';
@@ -63,7 +63,8 @@ async function refreshProposal() {
   const last = S.sessPasses[S.sessPasses.length - 1];
   const skip = [...S.skip];
   if (S.active) skip.push(S.active.songId);
-  const key = [S.session?.id, S.sessPasses.length, last?.id, last?.songId, skip.join(','), S.autoClosing,
+  const closing = !!S.session && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing });
+  const key = [S.session?.id, S.sessPasses.length, last?.id, last?.songId, skip.join(','), S.autoClosing, closing,
     S.songs.map((s) => s.id).join(','), JSON.stringify(auto), S.prefs.sortLeastRecent].join('|');
   if (key === S.proposalKey && S.songs.some((s) => s.id === S.proposal)) return;
   S.proposalKey = key;
@@ -72,14 +73,13 @@ async function refreshProposal() {
     if (!id && S.skip.length) { S.skip = []; id = await proposeNext({ sessionId: S.session?.id ?? null, skip: S.active ? [S.active.songId] : [] }); }
     // Filtro "Lo que llevo más sin tocar" con el automático puesto: la propuesta pasa a ser la que
     // más llevo sin tocar (sin apagar el automático ni empezar nada). Se respeta la apertura al
-    // empezar la sesión, las excluidas de hoy y que las de final sean solo para el cierre.
-    if (id && S.prefs.sortLeastRecent && S.sessPasses.length) {
+    // empezar la sesión, las excluidas de hoy y las de final (en el cierre manda el cierre).
+    if (id && S.prefs.sortLeastRecent) {
       const today = dayKey(Date.now());
-      const excluded = new Set(auto.excluded?.date === today ? auto.excluded.songIds || [] : []);
-      const closing = !!S.session && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing });
-      const pick = sortSongs(S.songs, songStats(S.sessPasses), true)
-        .find((x) => !x.archived && !excluded.has(x.id) && !skip.includes(x.id) && (closing || !x.isCloser));
-      if (pick) id = pick.id;
+      id = leastRecentProposal(id, {
+        songs: S.songs, sessionPasses: S.active ? [...S.sessPasses, S.active] : S.sessPasses,
+        excluded: auto.excluded?.date === today ? auto.excluded.songIds || [] : [], skip, hasActive: !!S.active,
+      });
     }
     S.proposal = id;
   } catch (e) {
@@ -110,6 +110,8 @@ async function startPass(songId, origin = 'manual') {
   try {
     const song = songById(songId) || await get('songs', songId);
     if (!song) return;
+    // Tocar en la lista justo la canción propuesta es aceptar la propuesta: no apaga el automático.
+    if (origin === 'manual' && !S.requestNext && S.prefs.auto?.enabled && songId === S.proposal) origin = 'auto';
     if (S.active) {
       if (S.active.songId === songId) return;
       const ok = await confirmDialog('¿Parar ' + S.active.songName + ' y empezar ' + song.name + '?', { okText: 'Sí, cambiar' });
@@ -485,8 +487,9 @@ function emitDock() {
   // Pantalla fija (panel arriba, afinador grande debajo) solo con una canción sonando; con el
   // panel de "Siguiente" se sigue viendo la sesión y la lista, y el afinador queda en franja.
   const big = shown && !!S.active && !S.dockMin;
-  const st = { shown, min: shown && !big, h: shown ? R.dock.offsetHeight : 0 };
+  // Primero la clase (cambia la colocación del panel) y luego se mide.
   R.root?.classList.toggle('dock-big', big);
+  const st = { shown, min: shown && !big, h: shown ? R.dock.offsetHeight : 0 };
   const key = st.shown + '|' + st.min + '|' + st.h;
   if (key !== dockKey) { dockKey = key; emit('dock', st); }
 }
@@ -595,9 +598,13 @@ function tick(now = Date.now()) {
   if (minute !== S.lastMinute) {
     S.lastMinute = minute;
     if (R.list) renderList();
-    // El cierre por hora empieza solo: refresca el botón "Ir al cierre" / "✓ Cerrando".
+    // El cierre por hora empieza solo: refresca el botón "Ir al cierre" / "✓ Cerrando" y también la
+    // propuesta (en el cierre tocan las de final; refreshProposal lleva el cierre en su clave).
     if (!S.active && S.prefs?.auto?.enabled && S.session
-      && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing }) !== !!S.closingShown) renderDock();
+      && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing }) !== !!S.closingShown) {
+      S.closingShown = !S.closingShown;
+      scheduleReload();
+    }
   }
   if (now - S.lastAutoCheck > 60000) {
     S.lastAutoCheck = now;

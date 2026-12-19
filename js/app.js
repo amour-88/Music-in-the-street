@@ -108,18 +108,7 @@ async function init() {
 
   requestPersist();
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    // Al llegar una versión nueva, la app se recarga sola una vez para enseñarla (el pase en marcha
-    // se guarda en el móvil y vuelve igual tras recargar).
-    const hadController = !!navigator.serviceWorker.controller;
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || reloaded) return;
-      reloaded = true;
-      location.reload();
-    });
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
-  }
+  // El service worker lo registra js/boot.js (fuera de los módulos, para que funcione aunque esto falle).
 }
 
 init();

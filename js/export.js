@@ -133,6 +133,58 @@ export async function exportExcel(range = {}) {
   toast(`Excel listo: ${f.passes.length} pases, ${f.sessions.length} sesiones`);
 }
 
+// ---------- Compartir (con la app de Claude, Drive, correo…) ----------
+// Abre el menú de compartir del móvil con el archivo ya hecho. Si el navegador no sabe compartir
+// archivos, lo descarga como siempre. Los datos solo salen del móvil si el usuario elige a quién.
+
+export const CLAUDE_HINT = 'Son mis datos de músico callejero (app Calle): pases por canción con personas, monedas y billetes, sesiones con sitio y horario, notas y recuentos de caja. ';
+
+// El navegador solo deja abrir el menú de compartir justo después de un toque. Si preparar el archivo
+// tarda (muchos datos o fotos), ese toque caduca (NotAllowedError): entonces el archivo ya está hecho y
+// se ofrece un botón "Compartir" en el aviso, que abre el menú con un toque nuevo.
+async function shareOrDownload(blob, name, text) {
+  const file = new File([blob], name, { type: blob.type });
+  const data = { files: [file], title: name, text };
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share(data);
+      return 'shared';
+    } catch (e) {
+      if (e && e.name === 'AbortError') return 'cancelled';
+      if (e && e.name === 'NotAllowedError') {
+        const { toast, downloadBlob } = await ui();
+        toast('Archivo listo', {
+          action: 'Compartir', ms: 15000,
+          onAction: () => navigator.share(data).catch((err) => { if (err?.name !== 'AbortError') downloadBlob(blob, name); }),
+        });
+        return 'retry';
+      }
+    }
+  }
+  const { downloadBlob } = await ui();
+  downloadBlob(blob, name);
+  return 'downloaded';
+}
+
+export async function shareExcel(range = {}) {
+  const all = await loadAll();
+  const prefs = await getPrefs();
+  const f = filterData(all, range);
+  f.allSessions = all.sessions;
+  const bytes = buildXlsx(buildExcelSheets(f, { prefs }));
+  const res = await shareOrDownload(new Blob([bytes], { type: XLSX_MIME }), excelFileName(range), CLAUDE_HINT + 'Te pregunto:');
+  const { toast } = await ui();
+  if (res === 'downloaded') toast('Este navegador no deja compartir: Excel descargado');
+}
+
+export async function shareBackup() {
+  const all = await loadAll();
+  const obj = await buildBackup(all);
+  const res = await shareOrDownload(new Blob([JSON.stringify(obj)], { type: 'application/json' }), backupFileName(), 'Copia de seguridad de Calle');
+  const { toast } = await ui();
+  if (res === 'downloaded') toast('Este navegador no deja compartir: copia descargada');
+}
+
 // ---------- Copia de seguridad ----------
 
 export const BACKUP_APP = 'calle';

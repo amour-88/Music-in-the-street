@@ -41,7 +41,7 @@
 }
 .cal-blank { border: 0; background: transparent; }
 .cal-cell:active { filter: brightness(1.2); }
-.cal-cell.future { opacity: .55; }
+.cal-cell.future .cal-day { opacity: .55; }   /* solo el número: el icono del tiempo se ve entero, también al sol */
 .cal-cell.today { outline: 3px solid var(--text); outline-offset: -2px; }
 .cal-amt { font-size: 13.5px; font-weight: 800; letter-spacing: -.05em; white-space: nowrap; min-height: 18px; max-width: 100%; overflow: hidden; }
 .cal-amt.long { font-size: 11px; letter-spacing: -.06em; }

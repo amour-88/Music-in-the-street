@@ -111,6 +111,20 @@ export function sortSongs(songs, stats, leastRecent) {
   });
 }
 
+// Filtro "Lo que llevo más sin tocar" con el automático puesto: cambia la propuesta del automático
+// (proposed) por la que más llevo sin tocar en la sesión. Respeta la apertura (sin pases no cambia),
+// las excluidas de hoy, las saltadas y las de final: si lo propuesto es una de final (cierre), se queda,
+// y nunca propone una de final fuera del cierre. Devuelve el id a proponer.
+export function leastRecentProposal(proposed, { songs = [], sessionPasses = [], excluded = [], skip = [], hasActive = false } = {}) {
+  if (!proposed || (!sessionPasses.length && !hasActive)) return proposed;
+  const prop = songs.find((s) => s.id === proposed);
+  if (prop && prop.isCloser) return proposed;
+  const ex = new Set(excluded); const sk = new Set(skip);
+  const pick = sortSongs(songs, songStats(sessionPasses), true)
+    .find((x) => !x.archived && !x.isCloser && !ex.has(x.id) && !sk.has(x.id));
+  return pick ? pick.id : proposed;
+}
+
 // Distancia en metros entre dos puntos GPS.
 export function distanceM(lat1, lng1, lat2, lng2) {
   const R = 6371000; const rad = Math.PI / 180;

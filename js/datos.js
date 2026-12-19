@@ -3,7 +3,7 @@ import { h, clear, fmtEuro, fmtNum, fmtDur, fmtDate, fmtClock, segmented, toast,
 import { on, debounceFrame } from './bus.js';
 import { getPrefs, requestPersist } from './db.js';
 import { computeStats, filterData, periodRange, FEW } from './stats.js';
-import { loadAll, exportExcel, exportBackup, importBackupFile } from './export.js';
+import { loadAll, exportExcel, exportBackup, importBackupFile, shareExcel, shareBackup } from './export.js';
 
 const PERIODS = [
   { value: 'mes', label: 'Este mes' },
@@ -16,7 +16,7 @@ const PERIODS = [
 
 const SECTIONS = [
   { id: 'resumen', title: 'Resumen', open: true },
-  { id: 'canciones', title: 'Canciones', open: true },
+  { id: 'canciones', title: 'Canciones' },
   { id: 'cuando', title: 'Día, franja y hora' },
   { id: 'sitios', title: 'Sitios' },
   { id: 'sesiones', title: 'Sesiones' },
@@ -25,6 +25,11 @@ const SECTIONS = [
   { id: 'totales', title: 'Semanas y meses' },
   { id: 'exportar', title: 'Exportar y copia de seguridad', open: true },
 ];
+
+// Resumen y Exportar van siempre a su aire; del resto solo puede haber uno abierto a la vez:
+// al abrir uno se cierra el que estuviera abierto, para no tener que ir plegando a mano.
+const SOLO = new Set(['canciones', 'cuando', 'sitios', 'sesiones', 'etiquetas', 'orden', 'totales']);
+const dets = {};
 
 const state = {
   period: 'mes',
@@ -294,10 +299,14 @@ function secExportar() {
     btn.disabled = true;
     try { await fn(); } catch (e) { toast('Error: ' + (e.message || e)); } finally { btn.disabled = false; }
   };
-  const bRange = h('button', { class: 'btn btn-primary btn-block' }, 'Excel del periodo elegido');
+  const bClaude = h('button', { class: 'btn btn-primary btn-block' }, '✨ Preguntar a Claude');
+  bClaude.onclick = busy(bClaude, () => shareExcel(range));
+  const bRange = h('button', { class: 'btn btn-block' }, 'Excel del periodo elegido');
   bRange.onclick = busy(bRange, () => exportExcel(range));
   const bAll = h('button', { class: 'btn btn-block' }, 'Excel con todo');
   bAll.onclick = busy(bAll, () => exportExcel({}));
+  const bShareBackup = h('button', { class: 'btn btn-block' }, 'Guardar copia en Drive u otro sitio');
+  bShareBackup.onclick = busy(bShareBackup, () => shareBackup());
   const bBackup = h('button', { class: 'btn btn-block' }, 'Descargar copia de seguridad');
   bBackup.onclick = busy(bBackup, () => exportBackup());
   const bRestore = h('button', { class: 'btn btn-block btn-ghost', onclick: () => fileIn.click() }, 'Restaurar desde una copia…');
@@ -307,10 +316,12 @@ function secExportar() {
 
   return h('div', { class: 'stack' },
     h('p', { class: 'muted small' }, 'Periodo elegido: ' + fmtRange(range) + '. El Excel trae cuatro hojas: Pases, Sesiones, Notas y Caja.'),
+    bClaude,
+    h('p', { class: 'muted small' }, 'Abre el menú de compartir con el Excel del periodo: elige la app de Claude y pregúntale lo que quieras (dónde y cuándo te compensa tocar, qué canciones dan más…). También sirve para guardarlo en Drive o mandarlo por correo.'),
     bRange, bAll,
     h('h3', { class: 'dt-h3' }, 'Copia de seguridad'),
     h('p', { class: 'muted small' }, 'Un archivo con todo, fotos incluidas. Guárdalo fuera del móvil (Drive, correo…) de vez en cuando.'),
-    bBackup, bRestore, fileIn,
+    bShareBackup, bBackup, bRestore, fileIn,
     h('h3', { class: 'dt-h3' }, 'Almacenamiento'),
     storage);
 }
@@ -363,7 +374,22 @@ function drawSections() {
     const det = h('details', { class: 'datos-sec', open: state.open[sec.id] }, h('summary', {}, sec.title), body);
     let built = false;
     const build = () => { if (built) return; built = true; body.append(BUILDERS[sec.id](stats)); };
-    det.addEventListener('toggle', () => { state.open[sec.id] = det.open; if (det.open) build(); });
+    dets[sec.id] = det;
+    det.addEventListener('toggle', () => {
+      // Al crear una sección ya abierta el navegador también lanza 'toggle': sin cambio, nada
+      // (si no, cada redibujo desplazaba la pantalla hasta la sección abierta).
+      if (state.open[sec.id] === det.open) { if (det.open) build(); return; }
+      state.open[sec.id] = det.open;
+      if (!det.open) return;
+      build();
+      if (SOLO.has(sec.id)) {
+        for (const id of SOLO) {
+          if (id !== sec.id && dets[id] && dets[id].open) { dets[id].open = false; state.open[id] = false; }
+        }
+        // Que la sección abierta quede a la vista (al cerrarse la de arriba, todo sube).
+        requestAnimationFrame(() => det.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      }
+    });
     if (det.open) build();
     content.append(det);
   }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   autoCloseAt, renumber, buildActivePass, passFromActive, tapActive, undoActive,
-  songStats, sortSongs, distanceM, nearestPlace,
+  songStats, sortSongs, distanceM, nearestPlace, leastRecentProposal,
 } from '../js/session.js';
 import { dayNumbers } from '../js/model.js';
 
@@ -94,6 +94,26 @@ t('GPS: distancia y sitio cercano a menos de 300 m', () => {
   const places = [{ id: 'jirafa', lat: 43.3620, lng: -5.8470 }, { id: 'lejos', lat: 43.40, lng: -5.80 }, { id: 'sin', lat: null, lng: null }];
   assert.equal(nearestPlace(places, 43.3621, -5.8471).place.id, 'jirafa');
   assert.equal(nearestPlace(places, 43.30, -5.90), null);
+});
+
+
+t('filtro "lo que llevo más sin tocar" con el automático', () => {
+  const songs = [
+    { id: 'O', order: 0, isOpener: true }, { id: 'A', order: 1 }, { id: 'B', order: 2 },
+    { id: 'C', order: 3 }, { id: 'F', order: 4, isCloser: true }, { id: 'X', order: 5, archived: true },
+  ];
+  // Sin pases: manda la apertura
+  assert.equal(leastRecentProposal('O', { songs, sessionPasses: [] }), 'O');
+  // Con pases: la que más llevo sin tocar (no tocadas primero, en su orden), nunca la de final ni archivadas
+  const pp = [{ songId: 'O', startedAt: 1 }, { songId: 'A', startedAt: 2 }];
+  assert.equal(leastRecentProposal('C', { songs, sessionPasses: pp }), 'B');
+  assert.equal(leastRecentProposal('C', { songs, sessionPasses: pp, excluded: ['B'] }), 'C');
+  assert.equal(leastRecentProposal('C', { songs, sessionPasses: pp, skip: ['B', 'C'] }), 'O');
+  // En el cierre (propone una de final) se respeta la de final
+  assert.equal(leastRecentProposal('F', { songs, sessionPasses: pp }), 'F');
+  // Con el primer pase aún sonando (sin pases guardados) ya cuenta
+  assert.equal(leastRecentProposal('C', { songs, sessionPasses: [{ songId: 'O', startedAt: 1 }], hasActive: true }), 'A');
+  assert.equal(leastRecentProposal(null, { songs, sessionPasses: pp }), null);
 });
 
 console.log(n + ' pruebas bien');

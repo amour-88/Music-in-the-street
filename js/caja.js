@@ -103,8 +103,12 @@ export async function openCountEditor({ id = null, date = null, sessionId } = {}
     const [s, e] = dayRange(c.date);
     sessions = await sessionsBetween(s, e);
     if (pickDefault) {
-      const closed = sessions.filter((x) => x.endedAt);
-      const last = (closed.length ? closed : sessions)[(closed.length ? closed : sessions).length - 1];
+      // Propone la última sesión del día que aún no tiene recuento (la que está en marcha cuenta);
+      // si todas lo tienen, la última, que ya avisa con "Ya tiene recuento".
+      const counted = new Set((await byKey('counts', 'date', c.date)).filter((x) => x.sessionId).map((x) => x.sessionId));
+      const byStart = [...sessions].sort((a, b) => a.startedAt - b.startedAt);
+      const free = byStart.filter((x) => !counted.has(x.id));
+      const last = (free.length ? free : byStart)[(free.length ? free : byStart).length - 1];
       c.sessionId = last ? last.id : null;
     }
     if (c.sessionId && !sessions.some((x) => x.id === c.sessionId)) {

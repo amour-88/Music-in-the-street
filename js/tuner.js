@@ -115,9 +115,12 @@ export async function mountTuner(el) {
       return;
     }
     const top = document.querySelector('.topbar')?.offsetHeight || 0;
-    // Hueco reservado para la barra flotante de abajo (no su altura: también lleva margen).
-    const tab = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabbar-h')) || 0;
-    const avail = Math.max(110, Math.floor(window.innerHeight - top - tab - dock.h - 16));
+    // Hueco de abajo que no es del afinador: la barra flotante con su margen y la zona segura del
+    // móvil (barra de gestos). Se mide donde acaba el panel (fijo por abajo), no con --tabbar-h solo.
+    const r = root.getBoundingClientRect();
+    const below = r.height ? Math.max(0, window.innerHeight - r.bottom)
+      : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tabbar-h')) || 0);
+    const avail = Math.max(110, Math.floor(window.innerHeight - top - below - dock.h - 16));
     root.classList.toggle('compact', avail < 190);
     root.classList.toggle('mid', avail >= 190 && avail < 340);
     root.style.setProperty('--tfree', (avail - 60) + 'px');
@@ -321,8 +324,10 @@ export async function mountTuner(el) {
   });
 
   // Al empezar una canción el afinador se enciende solo (si estaba apagado).
+  // Solo con Tocar a la vista: si el pase empieza solo (automático) estando en otra pestaña o con la
+  // app en segundo plano, no se queda marcado "Apagar" con el micrófono cerrado.
   on('tuner-on', async () => {
-    if (wantOn) return;
+    if (wantOn || currentTab !== 'tocar' || document.visibilityState !== 'visible') return;
     wantOn = true;
     setError(null);
     if (!open) { open = true; sync(); await setPrefs({ tunerOpen: true }); }

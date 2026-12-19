@@ -82,10 +82,10 @@ ok(rainLevel(null) === null, 'sin día: nada');
   ];
   const m = weatherMarks(days, '2026-12-18');
   ok(!m.has('2026-12-17'), 'día pasado: sin icono');
-  ok(m.get('2026-12-18') === 'light', 'hoy sin tocar: icono');
-  ok(m.get('2026-12-19') === 'heavy', 'mañana lluvia fuerte');
-  ok(!m.has('2026-12-20'), 'día seco: sin icono');
-  ok(m.get('2026-12-21') === 'light', 'probabilidad alta: algo de lluvia');
+  ok(m.get('2026-12-18')?.rain === 'light', 'hoy sin tocar: icono');
+  ok(m.get('2026-12-19')?.rain === 'heavy', 'mañana lluvia fuerte');
+  ok(m.has('2026-12-20') && !m.get('2026-12-20').rain, 'día seco: sale su tiempo, sin lluvia');
+  ok(m.get('2026-12-21')?.rain === 'light', 'probabilidad alta: algo de lluvia');
   const m2 = weatherMarks(days, '2026-12-18', (k) => k === '2026-12-18');
   ok(!m2.has('2026-12-18') && m2.has('2026-12-19'), 'hoy ya tocado: solo el dinero');
   ok(weatherMarks([], '2026-12-18').size === 0 && weatherMarks(null, '2026-12-18').size === 0, 'sin previsión: nada');
@@ -115,6 +115,18 @@ ok(rainLevel(null) === null, 'sin día: nada');
   ok(C.normHiddenDays([0, 1, 2, 3, 4, 5, 6]).size === 0, 'no se pueden ocultar los 7');
   ok(C.normHiddenDays(['5', 9, -1, 5]).size === 1, 'limpia valores raros');
   ok(C.weekAmount(31250) === '313' && C.weekAmount(0) === '0' && C.weekAmount(123456) === '1,2k', 'formato del total semanal');
+}
+
+// 7. Icono del cielo de cada día
+{
+  const W = await import('../js/weather.js');
+  ok(W.skyOf({ precip: 0, prob: 0, code: 0 }).icon === '☀️', 'despejado: sol');
+  ok(W.skyOf({ precip: 0, prob: 10, code: 3 }).icon === '☁️', 'nublado: nube');
+  ok(W.skyOf({ precip: 0, prob: 36, code: 45 }).icon === '🌫️', 'niebla');
+  ok(W.skyOf({ precip: 0.6, prob: 48, code: 53 }).label === 'posible llovizna', 'llovizna floja: aviso suave');
+  ok(W.skyOf({ precip: 31, prob: 100, code: 63 }).rain === 'heavy', 'mucha lluvia: lluvia fuerte');
+  ok(W.skyOf({ precip: 0, prob: 0, code: 95 }).icon === '⛈️', 'tormenta');
+  ok(W.skyOf({ precip: null, prob: null, code: null }) === null, 'sin datos: nada');
 }
 
 console.log(`${checks - fails}/${checks} comprobaciones bien`);

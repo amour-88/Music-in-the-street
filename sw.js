@@ -1,11 +1,11 @@
 // Service worker: guarda la app para que funcione sin conexión.
 // Al cambiar cualquier archivo de la app, sube VERSION para que el móvil se actualice.
-const VERSION = 'calle-v21';
+const VERSION = 'calle-v25';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'css/base.css', 'css/tuner.css', 'css/play.css', 'css/caja.css', 'css/datos.css',
-  'js/app.js', 'js/bus.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/settings.js',
+  'js/boot.js', 'js/app.js', 'js/bus.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/settings.js',
   'js/tuner.js', 'js/pitch.js', 'js/tuning.js',
   'js/play.js', 'js/session.js', 'js/places.js', 'js/notes.js', 'js/editors.js', 'js/passes.js', 'js/repertoire.js',
   'js/caja.js', 'js/calendar.js', 'js/weather.js',
@@ -32,7 +32,10 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });
-      const net = fetch(req).then((res) => {
+      // no-cache: pregunta siempre al servidor; si no, la caché del navegador (10 min en GitHub)
+      // podría colar un archivo viejo junto a otros nuevos y la app no arrancaría.
+      // (Una petición de navegación no admite opciones: se pide por su dirección.)
+      const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then((res) => {
         if (res && res.ok) cache.put(req, res.clone());
         return res;
       }).catch(() => null);

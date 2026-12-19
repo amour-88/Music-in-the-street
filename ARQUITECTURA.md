@@ -102,7 +102,7 @@ Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos
 	
 - kv 'weather': `{fetchedAt, city:{name, lat, lon}, days:[{date, precip, prob, code}]}`. weather.refreshWeather() descarga como mucho cada 3 h (al abrir la app, al ir a Caja, al cambiar ajustes y al volver la conexión), sin esperar, con 8 s de límite y 10 min entre reintentos; si falla, se queda la caché sin avisar. Una caché de más de 48 h no se enseña. Al guardar emite 'change' {store:'kv', id:'weather'} y el calendario se redibuja.
 	
-- Lluvia en el calendario (weather.weatherMarks): solo hoy (si aún no hay sesión ni recuento) y los días que vienen. 🌧️ si ≥ 5 mm o código 63, 65, 81, 82, 95-99; 🌦️ si ≥ 1 mm o probabilidad ≥ 60 %. A Open-Meteo solo va el nombre buscado o las coordenadas; las peticiones son de otro origen y sw.js no las toca.
+- Lluvia en el calendario (weather.weatherMarks): solo hoy (si aún no hay sesión ni recuento) y los días que vienen. 🌧️ si ≥ 5 mm o código 63, 65, 81, 82, 95-99; 🌦️ si ≥ 1 mm o probabilidad ≥ 60 %; si no llueve, el cielo según el código WMO (weather.skyOf: ☀️ 🌤️ ☁️ 🌫️ 🌂 ❄️ ⛈️). A Open-Meteo solo va el nombre buscado o las coordenadas; las peticiones son de otro origen y sw.js no las toca.
 	
 - prefs.auto.closeWindowMin (por defecto 10 si no existe): en modo automático, minutos antes del final de la franja habitual en que empieza el cierre con las canciones "para el final".
 
@@ -126,7 +126,7 @@ Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos
 	
 - session.js: `getCurrentSession()`, `startSession()`, `endSession()`, `ensureSessionForPass()`, `checkAutoClose()`.
 	
-- Exportaciones de más (bloque Tocar): session.js también saveActivePass, finalizeActivePass, renumberSession, repointPlace; places.js también suggestNearbyPlace, getPlacesMap, setCurrentPlaceId. caja.js: openCountEditor, openPhotoViewer, countsOfSession; calendar.js: openDaySheet, monthWeeks, normHiddenDays; weather.js: refreshWeather, getWeatherCache, searchCities y la lógica pura.
+- Exportaciones de más (bloque Tocar): session.js también saveActivePass, finalizeActivePass, renumberSession, repointPlace y la lógica pura leastRecentProposal (filtro "lo que llevo más sin tocar" sobre la propuesta del automático); places.js también suggestNearbyPlace, getPlacesMap, setCurrentPlaceId. caja.js: openCountEditor, openPhotoViewer, countsOfSession; calendar.js: openDaySheet, monthWeeks, normHiddenDays; weather.js: refreshWeather, getWeatherCache, searchCities y la lógica pura.
 	
 - stats.js y la lógica de auto.js no importan ui.js de forma estática (ui.js usa window al cargar): así se prueban en node. La presentación de estadísticas está en datos.js.
 	

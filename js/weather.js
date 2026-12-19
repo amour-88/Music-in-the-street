@@ -36,6 +36,25 @@ export function rainLevel(day) {
   return null;
 }
 
+// Tiempo del día para enseñarlo siempre (no solo la lluvia): icono y texto.
+// Primero manda la lluvia (por mm, probabilidad o código); si no, el cielo según el código WMO.
+export function skyOf(day) {
+  if (!day) return null;
+  const code = day.code == null ? null : Number(day.code);
+  const rain = rainLevel(day);
+  if (code != null && code >= 95) return { icon: '⛈️', label: 'tormenta', rain: 'heavy' };
+  if (code != null && ((code >= 71 && code <= 77) || code === 85 || code === 86)) return { icon: '❄️', label: 'nieve', rain };
+  if (rain === 'heavy') return { icon: RAIN_ICON.heavy, label: RAIN_LABEL.heavy, rain };
+  if (rain === 'light') return { icon: RAIN_ICON.light, label: RAIN_LABEL.light, rain };
+  if (code == null) return null;
+  if (code === 0) return { icon: '☀️', label: 'despejado', rain: null };
+  if (code <= 2) return { icon: '🌤️', label: 'algo de nubes', rain: null };
+  if (code === 3) return { icon: '☁️', label: 'nublado', rain: null };
+  if (code === 45 || code === 48) return { icon: '🌫️', label: 'niebla', rain: null };
+  if (code >= 51) return { icon: '🌂', label: 'posible llovizna', rain: null };
+  return { icon: '☁️', label: 'nublado', rain: null };
+}
+
 // Respuesta de la previsión -> [{date:'YYYY-MM-DD', precip, prob, code}]
 export function parseForecast(json) {
   const d = json?.daily;
@@ -93,16 +112,17 @@ export function usableForecast(cache, city, now = Date.now()) {
   return cache.days;
 }
 
-// Qué días del calendario llevan icono de lluvia. Solo hoy (si aún no he tocado ni contado)
+// Qué días del calendario llevan icono del tiempo. Solo hoy (si aún no he tocado ni contado)
 // y los días que vienen; los pasados y los ya tocados solo enseñan el dinero.
-// days: [{date, precip, prob, code}]. isPlayed(key) -> bool. Devuelve Map 'YYYY-MM-DD' -> 'heavy' | 'light'.
+// days: [{date, precip, prob, code}]. isPlayed(key) -> bool.
+// Devuelve Map 'YYYY-MM-DD' -> {icon, label, rain: 'heavy' | 'light' | null}.
 export function weatherMarks(days, todayKey, isPlayed = () => false) {
   const out = new Map();
   for (const d of days || []) {
     if (!d?.date || d.date < todayKey) continue;
     if (isPlayed(d.date)) continue;
-    const lv = rainLevel(d);
-    if (lv) out.set(d.date, lv);
+    const sky = skyOf(d);
+    if (sky) out.set(d.date, sky);
   }
   return out;
 }
@@ -142,13 +162,14 @@ export async function searchCities(name) {
 export function getWeatherCache() { return getKV(KV_KEY, null); }
 
 let inflight = null;
+let again = false; // se ha pedido otra vez mientras bajaba (p. ej. ha cambiado la ciudad)
 let lastTry = { at: 0, id: null };
 
 // Actualiza la previsión si toca. Se llama sin esperar (no frena el arranque).
 // Si no hay conexión o falla, se queda la caché vieja sin avisar.
 // Al guardar, db.js emite 'change' {store:'kv', id:'weather'} y el calendario se redibuja.
 export function refreshWeather() {
-  if (inflight) return inflight;
+  if (inflight) { again = true; return inflight; }
   inflight = (async () => {
     try {
       const city = activeCity(await getPrefs());
@@ -169,6 +190,8 @@ export function refreshWeather() {
       // Silencio: sin conexión o el servicio no responde. Vale la caché que hubiera.
     } finally {
       inflight = null;
+      // Si mientras tanto se cambió de ciudad, se baja la nueva (needsRefresh y lastTry evitan bucles).
+      if (again) { again = false; setTimeout(refreshWeather, 0); }
     }
   })();
   return inflight;

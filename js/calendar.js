@@ -316,7 +316,7 @@ export async function mountCalendar(el) {
     const level = heatScale(scaleDays.map((d) => d.cents));
     const today = dayKey(Date.now());
     const prefix = monthPrefix(state.year, state.month) + '-';
-    // Lluvia: solo hoy (si aún no he tocado ni contado) y los días que vienen.
+    // Tiempo: solo hoy (si aún no he tocado ni contado) y los días que vienen.
     const wx = weatherMarks(wxDays, today, (k) => { const d = days.get(k); return !!(d && (d.counts || d.sessions)); });
 
     const cols = [0, 1, 2, 3, 4, 5, 6].filter((i) => !hidden.has(i));
@@ -331,9 +331,9 @@ export async function mountCalendar(el) {
         const d = days.get(key);
         const lv = d ? level(d.cents) : 0;
         const played = d && (d.counts || d.sessions);
-        const rain = wx.get(key);
+        const sky = wx.get(key);
         const label = n + ' de ' + MONTHS_LONG[state.month] + (d && d.counts ? ': ' + fmtEuro(d.cents) : played ? ': tocado, sin contar' : '')
-          + (rain ? ', previsión de ' + RAIN_LABEL[rain] : '');
+          + (sky ? ', previsión: ' + sky.label : '');
         grid.append(h('button', {
           class: 'cal-cell heat-' + lv + (key === today ? ' today' : '') + (played ? ' played' : '') + (key > today ? ' future' : ''),
           'aria-label': label,
@@ -341,7 +341,7 @@ export async function mountCalendar(el) {
         },
         d && d.counts
           ? h('span', { class: 'cal-amt num' + (cellAmount(d.cents).length > 5 ? ' long' : '') }, cellAmount(d.cents))
-          : h('span', { class: 'cal-amt' + (rain ? ' cal-wx' : ''), title: rain ? 'Previsión: ' + RAIN_LABEL[rain] : null }, rain ? RAIN_ICON[rain] : ''),
+          : h('span', { class: 'cal-amt' + (sky ? ' cal-wx' + (sky.rain ? ' wx-rain' : '') : ''), title: sky ? 'Previsión: ' + sky.label : null }, sky ? sky.icon : ''),
         h('span', { class: 'cal-day num' }, String(n)),
         d && d.missingCount ? h('span', { class: 'cal-mark', title: 'Sesión sin recuento' }) : null));
       }
@@ -360,7 +360,7 @@ export async function mountCalendar(el) {
     ));
     root.append(h('p', { class: 'small muted cal-hint' },
       h('span', { class: 'cal-mark inline' }), ' sesión sin recuento. Toca un día para ver su resumen.',
-      wx.size ? ' ' + RAIN_ICON.light + ' algo de lluvia, ' + RAIN_ICON.heavy + ' lluvia fuerte.' : '',
+      wx.size ? ' Tiempo previsto en hoy y los próximos días: ☀️ sol, 🌤️ algo de nubes, ☁️ nublado, 🌫️ niebla, 🌂 posible llovizna, ' + RAIN_ICON.light + ' algo de lluvia, ' + RAIN_ICON.heavy + ' lluvia fuerte, ⛈️ tormenta, ❄️ nieve.' : '',
       anyHiddenMoney ? ' * la semana incluye dinero de días ocultos.' : ''));
   }
 
@@ -646,7 +646,7 @@ registerSettingsSection({
       const active = activeCity(prefs);
       clear(el);
       el.append(h('p', { class: 'muted small' },
-        'Pone 🌦️ o 🌧️ en hoy y los próximos días del calendario si se espera lluvia. Para eso se manda a Open-Meteo solo el nombre de la ciudad y sus coordenadas, nada más. Sin ciudades, no se consulta nada.'));
+        'Pone el tiempo previsto (sol, nubes, niebla, lluvia, tormenta, nieve) en hoy y los próximos días del calendario. Para eso se manda a Open-Meteo solo el nombre de la ciudad y sus coordenadas, nada más. Sin ciudades, no se consulta nada.'));
 
       if (list.length) {
         el.append(h('div', { class: 'field-label' }, 'Ciudad de la previsión'));
