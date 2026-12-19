@@ -2,7 +2,7 @@
 // Las partes puras (buildExcelSheets, encode/decode de la copia, validateBackup) se prueban con node.
 import { getAll, STORES, openDB, invalidatePrefs, getPrefs } from './db.js';
 import { emit } from './bus.js';
-import { people, countTotals, dayKey, dayRange, dayNumbers, placeLevels, placePath, DENOMS, denomLabel, ORIGIN_LABEL, sessionDurationMs, slotFor } from './model.js';
+import { people, num, normalizeRecord, countTotals, dayKey, dayRange, dayNumbers, placeLevels, placePath, DENOMS, denomLabel, ORIGIN_LABEL, sessionDurationMs, slotFor } from './model.js';
 import { buildXlsx, XLSX_MIME } from './xlsx.js';
 import { filterData } from './stats.js';
 
@@ -50,7 +50,7 @@ export function buildExcelSheets(data, { prefs = {}, now = Date.now() } = {}) {
     pasesRows.push([
       nums.get(p.id), date(p.startedAt), time(p.startedAt), time(p.endedAt), p.songName || '', p.versionName || '',
       p.durationSec != null ? { v: p.durationSec, t: 'mmss' } : '',
-      ORIGIN_LABEL[p.origin] || p.origin || '', people(p), p.coins || 0, p.bills || 0,
+      ORIGIN_LABEL[p.origin] || p.origin || '', people(p), num(p.coins), num(p.bills),
       p.position ?? '', p.prevSongName || '', sLabel(p.sessionId), c, s, pt, p.note || '',
     ]);
   }
@@ -270,7 +270,7 @@ export async function restoreBackup(obj) {
   const v = validateBackup(obj);
   if (!v.ok) throw new Error(v.error);
   const data = {};
-  for (const s of STORES) data[s] = decodeValue(obj.stores[s] || []);
+  for (const s of STORES) data[s] = decodeValue(obj.stores[s] || []).map((r) => normalizeRecord(s, r));
   if (!data.kv.some((r) => r.key === 'seeded')) data.kv.push({ key: 'seeded', value: true });
   const d = await openDB();
   await new Promise((resolve, reject) => {

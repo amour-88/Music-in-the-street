@@ -24,7 +24,7 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 | js/app.js | base | Arranque, pestañas, pantalla encendida con sesión abierta, cronómetro de sesión y botón ☀/🌙 en la barra de arriba |
 | js/bus.js | base | Eventos: on(tipo, fn), emit(tipo, dato) |
 | js/db.js | base | IndexedDB, ajustes (getPrefs/setPrefs), datos iniciales, consultas comunes |
-| js/model.js | base | Reglas puras: personas, franjas, totales de caja, sitios, numeración, horas tocadas (playedMs, manualMsOf) y medias por hora (rate, MIN_RATE_MS) |
+| js/model.js | base | Reglas puras: personas (num() pasa a número lo que llegue como texto), normalizeRecord (restoreBackup lo usa con cada registro de la copia), overnightEnd (editores: fin pasada la medianoche), franjas, totales de caja, sitios, numeración, horas tocadas (playedMs, manualMsOf) y medias por hora (rate, MIN_RATE_MS) |
 | js/ui.js | base | h(), formatos, hojas, avisos, vibración, stepper, toggle, segmented |
 | js/icons.js | base | Iconos propios de moneda y billete (mano que da, SVG de trazo con currentColor): moneyIcon(kind), cbNodes(coins, bills) para h() y cbText() para avisos. Clases .ico-money y .sr-only en base.css. Ya no se usan los emojis 🪙 💵 en pantalla |
 | js/settings.js | base | Hoja de Ajustes; cada bloque registra su sección |

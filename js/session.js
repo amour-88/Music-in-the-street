@@ -2,7 +2,7 @@
 // Además, la lógica pura del bloque Tocar (sin DOM), probada en test/play.test.mjs.
 import { closingSessionId } from './auto.js';
 import { put, getKV, setKV, getOpenSession, passesOfSession, getPrefs, getAll, putMany } from './db.js';
-import { slotFor, activeVersion } from './model.js';
+import { slotFor, activeVersion, num } from './model.js';
 import { emit } from './bus.js';
 
 // =====================================================================
@@ -69,7 +69,7 @@ export function passFromActive(a, endedAt) {
     sessionId: a.sessionId, songId: a.songId, songName: a.songName,
     versionId: a.versionId, versionName: a.versionName, durationSec: a.durationSec, marginSec: a.marginSec,
     startedAt: a.startedAt, endedAt: end,
-    coins: a.coins || 0, bills: a.bills || 0,
+    coins: num(a.coins), bills: num(a.bills),
     origin: a.origin || 'manual', position: a.position,
     prevSongId: a.prevSongId ?? null, prevSongName: a.prevSongName ?? null,
     placeId: a.placeId ?? null, note: '',
@@ -78,7 +78,7 @@ export function passFromActive(a, endedAt) {
 
 // Toques de moneda y billete sobre el pase en marcha (muta y devuelve a).
 export function tapActive(a, kind, now = Date.now()) {
-  if (kind === 'bill') a.bills = (a.bills || 0) + 1; else a.coins = (a.coins || 0) + 1;
+  if (kind === 'bill') a.bills = num(a.bills) + 1; else a.coins = num(a.coins) + 1;
   (a.log ||= []).push({ t: now, kind: kind === 'bill' ? 'bill' : 'coin' });
   return a;
 }

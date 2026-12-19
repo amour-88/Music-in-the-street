@@ -315,3 +315,7 @@ main#views {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
+
+/* Cada tema dice su esquema: Chrome no aplica su "modo oscuro forzado" y los controles nativos van a juego. */
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }

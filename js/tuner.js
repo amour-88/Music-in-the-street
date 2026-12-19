@@ -223,6 +223,9 @@ export async function mountTuner(el) {
     if (running || starting) return;
     starting = true;
     try { await doStart(); } finally { starting = false; }
+    // Apagado y encendido mientras se abría el micrófono: ese arranque se ha descartado y el
+    // nuevo no pudo empezar (starting). Se vuelve a intentar para no quedarse en "Abriendo…".
+    if (!running && shouldRun() && !msg.dataset.error) start();
   }
 
   async function doStart() {
@@ -263,6 +266,12 @@ export async function mountTuner(el) {
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC({ latencyHint: 'interactive' });
       if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+      // Mientras se reanudaba el audio se ha apagado o se ha cambiado de pestaña: no dejar el micro abierto.
+      if (token !== startToken || !shouldRun()) {
+        ctx.close().catch(() => {});
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const src = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = ctx.sampleRate > 50000 ? 4096 : 2048;

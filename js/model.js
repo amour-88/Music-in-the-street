@@ -10,9 +10,65 @@ export function denomLabel(cents) {
   return '0,' + String(cents).padStart(2, '0') + ' €';
 }
 
+// Número finito o 0 (para cantidades que pueden llegar como texto o vacías: copias hechas fuera, datos viejos).
+export function num(v) {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').trim().replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+}
+
 // Personas que me dieron en un pase.
 export function people(pass) {
-  return (pass?.coins || 0) + (pass?.bills || 0);
+  return num(pass?.coins) + num(pass?.bills);
+}
+
+// Fin de un tramo editado a mano (pase o sesión) con fecha y horas del mismo día: si el fin queda
+// antes del inicio pero al pasar al día siguiente dura poco (cruza la medianoche, p. ej. 23:50-00:20),
+// es del día siguiente. Si no, se devuelve tal cual (quien llama avisa de que el fin es anterior).
+export function overnightEnd(start, end, maxMs = 12 * 3600000) {
+  if (start == null || end == null || end >= start) return end;
+  const d = new Date(end);
+  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()).getTime();
+  return next >= start && next - start <= maxMs ? next : end;
+}
+
+// Normaliza un registro que llega de una copia de seguridad: cantidades y horas como números
+// (un texto "3" sumaría como "03"; una hora en texto no entraría en los índices por fecha).
+const NUM_FIELDS = {
+  songs: ['order'],
+  passes: ['coins', 'bills', 'startedAt', 'endedAt', 'durationSec', 'marginSec', 'position'],
+  sessions: ['startedAt', 'endedAt'],
+  places: ['level', 'lat', 'lng', 'uses', 'lastUsedAt'],
+  notes: ['at'],
+  counts: ['manualHours', 'manualTotalCents', 'createdAt'],
+};
+const TIME_FIELDS = new Set(['startedAt', 'endedAt', 'lastUsedAt', 'at', 'createdAt']);
+function toNumOrNull(v, isTime) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const n = Number(String(v).trim().replace(',', '.'));
+  if (Number.isFinite(n)) return n;
+  if (isTime) { const t = Date.parse(String(v)); return Number.isFinite(t) ? t : null; }
+  return null;
+}
+export function normalizeRecord(store, r) {
+  if (!r || typeof r !== 'object') return r;
+  const out = { ...r };
+  for (const k of NUM_FIELDS[store] || []) {
+    if (!(k in out)) continue;
+    let v = toNumOrNull(out[k], TIME_FIELDS.has(k));
+    if (v != null && (k === 'coins' || k === 'bills' || k === 'manualTotalCents')) v = Math.max(0, Math.round(v));
+    if (v == null && (k === 'coins' || k === 'bills')) v = 0;
+    out[k] = v;
+  }
+  if (store === 'counts' && out.units && typeof out.units === 'object') {
+    const u = {};
+    for (const [d, n] of Object.entries(out.units)) { const v = Math.max(0, Math.round(num(n))); if (v) u[d] = v; }
+    out.units = u;
+  }
+  if (store === 'songs' && Array.isArray(out.versions)) {
+    out.versions = out.versions.map((v) => (v && typeof v === 'object' ? { ...v, durationSec: num(v.durationSec) } : v));
+  }
+  return out;
 }
 
 // Total en céntimos de un recuento de caja.
@@ -22,7 +78,8 @@ export function countTotals(count) {
   let bills = 0; let coins = 0; let any = false;
   for (const d of BILLS) { const n = Number(units[d] || 0); if (n) any = true; bills += n * d; }
   for (const d of COINS) { const n = Number(units[d] || 0); if (n) any = true; coins += n * d; }
-  if (!any && count?.manualTotalCents) return { bills: 0, coins: 0, total: count.manualTotalCents, manual: true };
+  const manual = Math.round(Number(count?.manualTotalCents) || 0); // por si llega como texto (copias hechas fuera)
+  if (!any && manual > 0) return { bills: 0, coins: 0, total: manual, manual: true };
   return { bills, coins, total: bills + coins, manual: false };
 }
 

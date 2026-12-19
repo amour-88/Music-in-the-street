@@ -15,7 +15,7 @@ import {
   QUICK_CITIES, skyOf,
 } from './weather.js';
 import {
-  BILLS, COINS, countTotals, dayKey, dayRange, placePath, people, sessionDurationMs, denomLabel, rate as perHourRate, manualMsOf,
+  BILLS, COINS, countTotals, num, dayKey, dayRange, placePath, people, sessionDurationMs, denomLabel, rate as perHourRate, manualMsOf,
 } from './model.js';
 
 // ======================================================================
@@ -61,9 +61,9 @@ export function countRates(count, session, passes = []) {
   const total = countTotals(count).total;
   let hoursMs = 0;
   if (session) hoursMs = sessionDurationMs(session);
-  else if (count?.manualHours) hoursMs = count.manualHours * HOUR;
+  else if (num(count?.manualHours) > 0) hoursMs = num(count.manualHours) * HOUR;
   const ppl = passes.reduce((a, p) => a + people(p), 0);
-  const bills = passes.reduce((a, p) => a + (p.bills || 0), 0);
+  const bills = passes.reduce((a, p) => a + num(p.bills), 0);
   return {
     total,
     hoursMs,
@@ -190,9 +190,10 @@ export function weekAmount(cents) {
 
 // Devuelve una función valor -> nivel de calor 0..4 según los cuantiles de los valores (> 0).
 export function heatScale(values) {
-  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  const sorted = values.map(Number).filter((v) => v > 0).sort((a, b) => a - b);
   const n = sorted.length;
-  return (v) => {
+  return (x) => {
+    const v = Number(x);
     if (!v || v <= 0 || !n) return 0;
     if (n === 1) return 4;
     let rank = 0;
@@ -211,7 +212,7 @@ export function songSummary(passes) {
     if (!s) { s = { songId: p.songId, name: p.songName || '¿?', times: 0, people: 0, bills: 0 }; map.set(k, s); }
     s.times++;
     s.people += people(p);
-    s.bills += p.bills || 0;
+    s.bills += num(p.bills);
   }
   const list = [...map.values()].map((s) => ({ ...s, avg: s.times ? s.people / s.times : 0 }));
   list.sort((a, b) => b.avg - a.avg || b.times - a.times || a.name.localeCompare(b.name, 'es'));
@@ -476,8 +477,8 @@ export function openDaySheet(key) {
     }
 
     // Cabecera del día
-    const coins = passes.reduce((a, p) => a + (p.coins || 0), 0);
-    const bills = passes.reduce((a, p) => a + (p.bills || 0), 0);
+    const coins = passes.reduce((a, p) => a + num(p.coins), 0);
+    const bills = passes.reduce((a, p) => a + num(p.bills), 0);
     const ppl = coins + bills;
     const perHour = day.counts ? centsPerHour(day.cents, day.hoursMs) : null;
     wrap.append(h('div', { class: 'card day-head' },
@@ -499,7 +500,7 @@ export function openDaySheet(key) {
       const linked = counts.filter((c) => c.sessionId === s.id);
       const placeIds = [...new Set([s.placeId, ...sp.map((p) => p.placeId)].filter(Boolean))];
       const sPeople = sp.reduce((a, p) => a + people(p), 0);
-      const sBills = sp.reduce((a, p) => a + (p.bills || 0), 0);
+      const sBills = sp.reduce((a, p) => a + num(p.bills), 0);
       const card = h('div', { class: 'card day-session' },
         h('div', { class: 'row' },
           h('div', { class: 'grow' },

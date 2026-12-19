@@ -264,7 +264,7 @@ export function promptText(title, { value = '', placeholder = '', okText = 'Guar
 
 // Fila − [número] +   (valor entero >= min). onChange(nuevoValor)
 export function stepper(value, onChange, { min = 0, label = '' } = {}) {
-  let v = value || 0;
+  let v = Math.floor(Number(value)) || 0; // por si llega como texto: "3" + 1 daría "31"
   const input = h('input', { class: 'stepper-input', type: 'number', inputmode: 'numeric', min, value: String(v), 'aria-label': label });
   const set = (n) => {
     n = Math.max(min, Math.floor(Number(n) || 0));

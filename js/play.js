@@ -2,7 +2,7 @@
 // pase en marcha con monedas y billetes y lista de canciones (los pases de hoy están en la pestaña Pases).
 import { get, put, getSongs, getPrefs, setAutoPrefs, setPrefs, getKV, setKV, getOpenSession, passesOfSession, passesBetween, getAll } from './db.js';
 import { on, emit } from './bus.js';
-import { people, dayKey, dayRange, activeVersion, placePath } from './model.js';
+import { people, num, dayKey, dayRange, activeVersion, placePath } from './model.js';
 import {
   h, clear, toast, confirmDialog, toggle, haptic, HAPTIC, bump, plural, fmtHMS, fmtClock, fmtMMSS, fmtAgo, fmtDur,
 } from './ui.js';
@@ -219,7 +219,7 @@ function addToPrev(pass, kind) {
 async function addToPrevNow(pass, kind) {
   const fresh = await get('passes', pass.id);
   if (!fresh) return;
-  if (kind === 'bill') fresh.bills = (fresh.bills || 0) + 1; else fresh.coins = (fresh.coins || 0) + 1;
+  if (kind === 'bill') fresh.bills = num(fresh.bills) + 1; else fresh.coins = num(fresh.coins) + 1;
   haptic(kind === 'bill' ? HAPTIC.bill : HAPTIC.coin);
   S.bumpPrev = kind;
   await put('passes', fresh);

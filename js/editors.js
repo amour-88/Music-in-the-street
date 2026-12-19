@@ -1,6 +1,6 @@
 // Editores de pase, nota y sesión. Los usan Tocar, Pases y Caja.
 import { get, put, del, getSongs, getPrefs, getKV, setKV, passesOfSession, getAll, putMany, passesBetween } from './db.js';
-import { people, placePath, activeVersion, slotFor, dayNumbers, dayKey, dayRange, ORIGIN_LABEL } from './model.js';
+import { people, placePath, activeVersion, slotFor, dayNumbers, dayKey, dayRange, ORIGIN_LABEL, overnightEnd } from './model.js';
 import {
   h, clear, openSheet, toast, confirmDialog, stepper, segmented, fmtDay, fmtClock, fmtDur,
   toDateInput, toTimeInput, fromDateTimeInputs, haptic, HAPTIC, plural,
@@ -33,12 +33,13 @@ function placeField(state, map, label = 'Sitio') {
   return field(label, btn);
 }
 
-// Horas de inicio y fin a partir de una fecha (el mismo día). Si el fin queda antes del inicio,
-// end < start: quien llama avisa y no guarda.
+// Horas de inicio y fin a partir de una fecha. Si el fin cae pasada la medianoche (23:50-00:20),
+// es del día siguiente (model.overnightEnd); si no, y queda antes del inicio, end < start:
+// quien llama avisa y no guarda.
 function timesFrom(dateStr, startStr, endStr) {
   const start = fromDateTimeInputs(dateStr, startStr);
   if (!endStr) return { start, end: null };
-  const end = fromDateTimeInputs(dateStr, endStr);
+  const end = overnightEnd(start, fromDateTimeInputs(dateStr, endStr));
   return { start, end };
 }
 

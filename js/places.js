@@ -253,7 +253,9 @@ registerSettingsSection({
             h('button', {
               class: 'btn btn-sm', onclick: async () => {
                 const name = await promptText('Renombrar', { value: p.name });
-                if (name) { await put('places', { ...p, name }); draw(); }
+                // Se relee: el GPS de un sitio nuevo puede haber llegado después de dibujar la lista.
+                const cur = name ? await get('places', p.id) : null;
+                if (cur) { await put('places', { ...cur, name }); draw(); }
               },
             }, 'Renombrar'),
             h('button', {

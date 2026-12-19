@@ -3,7 +3,7 @@
 // Dinero en céntimos; €/h en céntimos por hora. Horas = duración de las sesiones.
 // €/h solo cuenta sesiones con recuento de caja enlazado (y días sin sesión con horas apuntadas),
 // para no diluirlo con sesiones sin contar.
-import { people, countTotals, slotFor, sessionDurationMs, dayKey, dayRange, placeLevels, placePath, SLOTS, ORIGIN_LABEL, rate, manualMsOf } from './model.js';
+import { people, num, countTotals, slotFor, sessionDurationMs, dayKey, dayRange, placeLevels, placePath, SLOTS, ORIGIN_LABEL, rate, manualMsOf } from './model.js';
 
 export const HOUR = 3600000;
 export const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -79,7 +79,7 @@ function acc() {
 }
 function addPass(a, p, inSession) {
   const n = people(p);
-  a.passes++; a.people += n; a.coins += p.coins || 0; a.bills += p.bills || 0;
+  a.passes++; a.people += n; a.coins += num(p.coins); a.bills += num(p.bills);
   if (inSession) a.sessPeople += n;
 }
 // w: fracción de la sesión que va a este grupo (sitios, horas)
@@ -142,7 +142,7 @@ function prepare(data) {
   const infos = sessions.map((s) => {
     const ps = passesBySess.get(s.id) || [];
     let ppl = 0; let bills = 0;
-    for (const p of ps) { ppl += people(p); bills += p.bills || 0; }
+    for (const p of ps) { ppl += people(p); bills += num(p.bills); }
     return { s, ms: sessionDurationMs(s, now), passes: ps, people: ppl, bills, money: moneyBySess.has(s.id) ? moneyBySess.get(s.id) : null };
   });
   const slotOfPass = (p) => sessById.get(p.sessionId)?.slot || slotFor(p.startedAt, prefs);
