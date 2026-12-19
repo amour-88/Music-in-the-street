@@ -5,6 +5,7 @@ import {
   MONTHS_LONG, DAYS_LONG,
 } from './ui.js';
 import { on, debounceFrame } from './bus.js';
+import { moneyIcon, cbNodes } from './icons.js';
 import {
   getAll, byKey, getPrefs, setPrefs, sessionsBetween, passesBetween, notesBetween,
 } from './db.js';
@@ -470,6 +471,7 @@ export function openDaySheet(key) {
       wrap.append(h('p', { class: 'empty' }, key > today ? 'Este día aún no ha llegado.'
         : key === today ? 'Hoy aún no has tocado.'
         : 'Este día no tocaste. Si tienes el recuento apuntado, pulsa "Contar caja".'));
+      if (notes.length) renderNotes(); // notas apuntadas sin sesión ni recuento: que no se pierdan
       return;
     }
 
@@ -487,8 +489,8 @@ export function openDaySheet(key) {
         stat(perHour == null ? '–' : fmtEuro(perHour), 'por hora'),
         stat(String(ppl), ppl === 1 ? 'persona' : 'personas')),
       passes.length ? h('p', { class: 'small muted day-people' },
-        passes.length + (passes.length === 1 ? ' pase' : ' pases') + ' · ' + coins + ' 🪙 · ' + bills + ' 💵'
-        + (day.counts && ppl ? ' · ' + fmtEuro(Math.round(day.cents / ppl)) + ' por persona' : '')) : null));
+        passes.length + (passes.length === 1 ? ' pase' : ' pases') + ' · ', cbNodes(coins, bills),
+        day.counts && ppl ? ' · ' + fmtEuro(Math.round(day.cents / ppl)) + ' por persona' : '') : null));
 
     // Sesiones
     if (sessions.length) wrap.append(h('h3', { class: 'section-title' }, 'Sesiones'));
@@ -502,7 +504,7 @@ export function openDaySheet(key) {
         h('div', { class: 'row' },
           h('div', { class: 'grow' },
             h('div', { class: 'day-session-title' }, cap(s.slot || ''), ' · ', fmtClock(s.startedAt), '–', s.endedAt ? fmtClock(s.endedAt) : 'en marcha'),
-            h('div', { class: 'small muted' }, fmtDur(sessionDurationMs(s)), ' · ', sp.length + (sp.length === 1 ? ' pase' : ' pases'), ' · ', sPeople + ' pers. (' + sBills + ' 💵)')),
+            h('div', { class: 'small muted' }, fmtDur(sessionDurationMs(s)), ' · ', sp.length + (sp.length === 1 ? ' pase' : ' pases'), ' · ', sPeople + ' pers.', sBills ? [' (' + sBills, moneyIcon('bill'), ')'] : null)),
           h('button', { class: 'btn btn-sm', onclick: async () => (await lazyEditors()).openSessionEditor(s.id) }, 'Editar')),
         placeIds.length
           ? h('div', { class: 'day-place' }, '📍 ', placeIds.map((id) => placePath(id, placesById) || 'Sitio borrado').join(' → '))
@@ -570,25 +572,29 @@ export function openDaySheet(key) {
         songs.map((s) => h('div', { class: 'day-song' + (s.avg === best && best > 0 ? ' best' : '') },
           h('span', { class: 'day-song-name' }, s.name),
           h('span', { class: 'num' }, s.times + '×'),
-          h('span', { class: 'num' }, fmtNum(s.avg, 1) + (s.bills ? ' · ' + s.bills + ' 💵' : ''))))));
+          h('span', { class: 'num' }, fmtNum(s.avg, 1) + (s.bills ? ' · ' + s.bills : ''), s.bills ? moneyIcon('bill') : null)))));
 
       const list = h('div', { class: 'day-passes' });
       passes.forEach((p, i) => list.append(h('button', { class: 'day-pass', onclick: async () => (await lazyEditors()).openPassEditor(p.id) },
         h('span', { class: 'day-pass-n num' }, '#' + (i + 1)),
         h('span', { class: 'grow day-pass-name' }, p.songName || '¿?'),
         h('span', { class: 'small muted num' }, fmtClock(p.startedAt)),
-        h('span', { class: 'num day-pass-ppl' }, (p.coins || 0) + ' 🪙 · ' + (p.bills || 0) + ' 💵'))));
+        h('span', { class: 'num day-pass-ppl' }, cbNodes(p.coins || 0, p.bills || 0)))));
       wrap.append(h('details', { class: 'day-details' }, h('summary', {}, 'Pases del día (' + passes.length + ') · toca para editar'), list));
     }
 
+    renderNotes();
+
     // Notas
-    wrap.append(h('h3', { class: 'section-title' }, 'Notas'));
-    if (!notes.length) wrap.append(h('p', { class: 'small muted' }, 'Sin notas este día.'));
-    for (const n of notes) {
-      wrap.append(h('button', { class: 'card day-note', onclick: async () => (await lazyEditors()).openNoteEditor(n.id) },
-        h('div', { class: 'small muted' }, fmtClock(n.at), n.placeId ? ' · ' + placePath(n.placeId, placesById) : ''),
-        n.tags?.length ? h('div', { class: 'chips day-tags' }, n.tags.map((t) => h('span', { class: 'chip' }, t))) : null,
-        n.text ? h('div', { class: 'day-note-text' }, n.text) : null));
+    function renderNotes() {
+      wrap.append(h('h3', { class: 'section-title' }, 'Notas'));
+      if (!notes.length) wrap.append(h('p', { class: 'small muted' }, 'Sin notas este día.'));
+      for (const n of notes) {
+        wrap.append(h('button', { class: 'card day-note', onclick: async () => (await lazyEditors()).openNoteEditor(n.id) },
+          h('div', { class: 'small muted' }, fmtClock(n.at), n.placeId ? ' · ' + placePath(n.placeId, placesById) : ''),
+          n.tags?.length ? h('div', { class: 'chips day-tags' }, n.tags.map((t) => h('span', { class: 'chip' }, t))) : null,
+          n.text ? h('div', { class: 'day-note-text' }, n.text) : null));
+      }
     }
   }
 

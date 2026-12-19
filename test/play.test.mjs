@@ -114,6 +114,14 @@ t('filtro "lo que llevo más sin tocar" con el automático', () => {
   // Con el primer pase aún sonando (sin pases guardados) ya cuenta
   assert.equal(leastRecentProposal('C', { songs, sessionPasses: [{ songId: 'O', startedAt: 1 }], hasActive: true }), 'A');
   assert.equal(leastRecentProposal(null, { songs, sessionPasses: pp }), null);
+  // Apertura fuera de en medio: no la elige; las de cierre en medio: sí; "nunca" va en excluded
+  const pp2 = [{ songId: 'A', startedAt: 2 }];
+  assert.equal(leastRecentProposal('C', { songs, sessionPasses: pp2 }), 'O');
+  assert.equal(leastRecentProposal('C', { songs, sessionPasses: pp2, auto: { openerInMiddle: false } }), 'B');
+  const all = [{ songId: 'O', startedAt: 1 }, { songId: 'A', startedAt: 2 }, { songId: 'B', startedAt: 3 }, { songId: 'C', startedAt: 4 }];
+  assert.equal(leastRecentProposal('A', { songs, sessionPasses: all, auto: { closersInMiddle: true } }), 'F');
+  assert.equal(leastRecentProposal('F', { songs, sessionPasses: pp, auto: { closersInMiddle: true } }), 'B');
+  assert.equal(leastRecentProposal('F', { songs, sessionPasses: pp, auto: { closersInMiddle: true }, closing: true }), 'F');
 });
 
 console.log(n + ' pruebas bien');

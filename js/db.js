@@ -183,6 +183,9 @@ export const DEFAULT_PREFS = {
     weightByResults: false,   // dar algo más de peso a las que más dan por pase
     autoStart: false,         // empezar sola la siguiente al terminar
     excluded: { date: null, songIds: [] }, // excluidas hoy (se ignora si date != hoy)
+    never: [],                // songIds que el automático no propone nunca (a mano se pueden tocar)
+    openerInMiddle: true,     // la de apertura también entra en el azar de en medio
+    closersInMiddle: false,   // las de cierre también entran en el azar de en medio
     orders: [],               // [{id, name, songIds:[]}]
     activeOrderId: null,
   },

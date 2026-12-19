@@ -1,5 +1,6 @@
 // Sesiones: abrir, cerrar, cierre automático y guardado del pase en marcha.
 // Además, la lógica pura del bloque Tocar (sin DOM), probada en test/play.test.mjs.
+import { closingSessionId } from './auto.js';
 import { put, getKV, setKV, getOpenSession, passesOfSession, getPrefs, getAll, putMany } from './db.js';
 import { slotFor, activeVersion } from './model.js';
 import { emit } from './bus.js';
@@ -113,15 +114,19 @@ export function sortSongs(songs, stats, leastRecent) {
 
 // Filtro "Lo que llevo más sin tocar" con el automático puesto: cambia la propuesta del automático
 // (proposed) por la que más llevo sin tocar en la sesión. Respeta la apertura (sin pases no cambia),
-// las excluidas de hoy, las saltadas y las de final: si lo propuesto es una de final (cierre), se queda,
-// y nunca propone una de final fuera del cierre. Devuelve el id a proponer.
-export function leastRecentProposal(proposed, { songs = [], sessionPasses = [], excluded = [], skip = [], hasActive = false } = {}) {
+// las excluidas (hoy y nunca), las saltadas y el cierre: en el cierre, si lo propuesto es una de final,
+// se queda. En medio solo elige las que pueden salir en medio (auto.closersInMiddle, auto.openerInMiddle).
+// Devuelve el id a proponer.
+export function leastRecentProposal(proposed, {
+  songs = [], sessionPasses = [], excluded = [], skip = [], hasActive = false, auto = {}, closing = false,
+} = {}) {
   if (!proposed || (!sessionPasses.length && !hasActive)) return proposed;
   const prop = songs.find((s) => s.id === proposed);
-  if (prop && prop.isCloser) return proposed;
+  if (prop && prop.isCloser && (closing || !auto.closersInMiddle)) return proposed;
   const ex = new Set(excluded); const sk = new Set(skip);
+  const inMiddle = (x) => !(x.isCloser && !auto.closersInMiddle) && !(x.isOpener && auto.openerInMiddle === false);
   const pick = sortSongs(songs, songStats(sessionPasses), true)
-    .find((x) => !x.archived && !x.isCloser && !ex.has(x.id) && !sk.has(x.id));
+    .find((x) => !x.archived && inMiddle(x) && !ex.has(x.id) && !sk.has(x.id));
   return pick ? pick.id : proposed;
 }
 
@@ -222,7 +227,7 @@ export async function endSession(now = Date.now()) {
   if (!open) return null;
   const a = await getKV('activePass', null);
   if (a && a.sessionId === open.id) await saveActivePass(a, now);
-  if ((await getKV('autoClosing', null)) === open.id) await setKV('autoClosing', null);
+  if (closingSessionId(await getKV('autoClosing', null)) === open.id) await setKV('autoClosing', null);
   return put('sessions', { ...open, endedAt: now });
 }
 

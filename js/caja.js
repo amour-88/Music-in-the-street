@@ -225,7 +225,7 @@ export async function openCountEditor({ id = null, date = null, sessionId } = {}
         item(r.perPerson == null ? '–' : fmtEuro(r.perPerson), 'por persona'),
         item(r.perPass == null ? '–' : fmtEuro(r.perPass), 'por pase'));
       ratesBox.append(h('p', { class: 'small muted count-rates-note' },
-        r.passes + (r.passes === 1 ? ' pase' : ' pases') + ' · ' + r.people + (r.people === 1 ? ' persona' : ' personas') + ' · ' + r.bills + ' 💵'));
+        r.passes + (r.passes === 1 ? ' pase' : ' pases') + ' · ' + r.people + (r.people === 1 ? ' persona' : ' personas') + ' · ' + r.bills + (r.bills === 1 ? ' billete' : ' billetes')));
     }
   }
 

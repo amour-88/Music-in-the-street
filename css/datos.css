@@ -72,6 +72,7 @@
 /* Ajustes del modo automático */
 .auto-list { display: flex; flex-direction: column; margin-bottom: 14px; }
 .auto-list .toggle { min-height: 48px; border-bottom: 1px solid var(--surface-2); }
+.auto-sub { margin: 2px 0 18px; padding: 4px 0 4px 12px; border-left: 3px solid var(--hairline); }
 .auto-num .stepper { align-self: flex-start; }
 .auto-orders-title { margin-top: 18px; }
 .auto-orders { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }

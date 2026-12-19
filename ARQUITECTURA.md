@@ -26,6 +26,7 @@ Nota técnica para quien programe la app (Claude). La especificación de qué ha
 | js/db.js | base | IndexedDB, ajustes (getPrefs/setPrefs), datos iniciales, consultas comunes |
 | js/model.js | base | Reglas puras: personas, franjas, totales de caja, sitios, numeración, horas tocadas (playedMs, manualMsOf) y medias por hora (rate, MIN_RATE_MS) |
 | js/ui.js | base | h(), formatos, hojas, avisos, vibración, stepper, toggle, segmented |
+| js/icons.js | base | Iconos propios de moneda y billete (mano que da, SVG de trazo con currentColor): moneyIcon(kind), cbNodes(coins, bills) para h() y cbText() para avisos. Clases .ico-money y .sr-only en base.css. Ya no se usan los emojis 🪙 💵 en pantalla |
 | js/settings.js | base | Hoja de Ajustes; cada bloque registra su sección |
 | css/base.css | base | Colores, botones, formularios, hojas |
 | js/tuner.js, js/pitch.js, js/tuning.js, css/tuner.css | Afinador | Afinador cromático. tuning.js: estabilizador puro (mediana, confirmar notas nuevas con 3 lecturas, suavizado de la aguja, verde ±10 con margen hasta 12) y puerta de ruido adaptable |
@@ -105,6 +106,7 @@ Fechas y horas siempre en milisegundos (Date.now()). Dinero siempre en céntimos
 	
 - Lluvia en el calendario (weather.weatherMarks): solo hoy (si aún no hay sesión ni recuento) y los días que vienen. 🌧️ si ≥ 5 mm o código 63, 65, 81, 82, 95-99; 🌦️ si ≥ 1 mm o probabilidad ≥ 60 %; si no llueve, el cielo según el código WMO (weather.skyOf: ☀️ 🌤️ ☁️ 🌫️ 🌂 ❄️ ⛈️). A Open-Meteo solo va el nombre buscado o las coordenadas; las peticiones son de otro origen y sw.js no las toca.
 	
+- prefs.auto.never (songIds que el automático no propone nunca, ni de apertura; se suman a las excluidas de hoy con auto.autoExcluded), prefs.auto.openerInMiddle (por defecto true: la de apertura también entra en el azar de en medio) y prefs.auto.closersInMiddle (por defecto false). auto.middleOk(song, auto) dice si una canción puede salir en medio; leastRecentProposal recibe auto y closing para respetarlo.
 - prefs.auto.closeWindowMin (por defecto 10 si no existe): en modo automático, minutos antes del final de la franja habitual en que empieza el cierre con las canciones "para el final".
 
 ## Pase en marcha (kv 'activePass')

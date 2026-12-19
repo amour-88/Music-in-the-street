@@ -2,13 +2,15 @@
 import { get, put, del, getSongs, getPrefs, getKV, setKV, passesOfSession, getAll, putMany, passesBetween } from './db.js';
 import { people, placePath, activeVersion, slotFor, dayNumbers, dayKey, dayRange, ORIGIN_LABEL } from './model.js';
 import {
-  h, openSheet, toast, confirmDialog, stepper, segmented, fmtDay, fmtClock, fmtDur,
+  h, clear, openSheet, toast, confirmDialog, stepper, segmented, fmtDay, fmtClock, fmtDur,
   toDateInput, toTimeInput, fromDateTimeInputs, haptic, HAPTIC, plural,
 } from './ui.js';
 import { emit } from './bus.js';
+import { moneyIcon, cbNodes } from './icons.js';
 import { openPlacePicker, getPlacesMap, getCurrentPlaceId } from './places.js';
 import { tagChips, sessionForNewNote } from './notes.js';
 import { renumberSession, overlapsOther } from './session.js';
+import { closingSessionId } from './auto.js';
 
 function field(label, ...kids) {
   return h('div', { class: 'field' }, h('span', { class: 'field-label' }, label), ...kids);
@@ -58,7 +60,7 @@ export async function openPassEditor(passId) {
   const st = { ...pass };
 
   const total = h('div', { class: 'ed-total num' });
-  const paintTotal = () => { total.textContent = plural(people(st), 'persona') + ' · ' + st.coins + ' 🪙 · ' + st.bills + ' 💵'; };
+  const paintTotal = () => { clear(total).append(plural(people(st), 'persona') + ' · ', ...cbNodes(st.coins, st.bills)); };
   paintTotal();
 
   const songSel = h('select', { class: 'input' });
@@ -77,8 +79,8 @@ export async function openPassEditor(passId) {
   const body = h('div', { class: 'editor' },
     total,
     h('div', { class: 'ed-steppers' },
-      field('🪙 Monedas', stepper(st.coins, (n) => { st.coins = n; paintTotal(); }, { label: 'monedas' })),
-      field('💵 Billetes', stepper(st.bills, (n) => { st.bills = n; paintTotal(); }, { label: 'billetes' }))),
+      field([moneyIcon('coin'), ' Monedas'], stepper(st.coins, (n) => { st.coins = n; paintTotal(); }, { label: 'monedas' })),
+      field([moneyIcon('bill'), ' Billetes'], stepper(st.bills, (n) => { st.bills = n; paintTotal(); }, { label: 'billetes' }))),
     field('Canción', songSel),
     st.versionName ? h('p', { class: 'muted small' }, 'Acompañamiento: ' + st.versionName + (st.durationSec ? ' · ' + Math.floor(st.durationSec / 60) + ':' + String(st.durationSec % 60).padStart(2, '0') : '')) : null,
     field('Día', date),
@@ -246,7 +248,7 @@ export async function openSessionEditor(sessionId) {
       const rel = (await getAll(store)).filter((r) => r.sessionId === s.id);
       if (rel.length) await putMany(store, rel.map((r) => ({ ...r, sessionId: null })));
     }
-    if ((await getKV('autoClosing', null)) === s.id) await setKV('autoClosing', null);
+    if (closingSessionId(await getKV('autoClosing', null)) === s.id) await setKV('autoClosing', null);
     await del('sessions', s.id);
     toast('Sesión borrada');
     sheet.close();

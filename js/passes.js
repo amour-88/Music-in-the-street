@@ -5,6 +5,7 @@ import { on } from './bus.js';
 import { people, dayKey, dayRange, placePath, ORIGIN_LABEL } from './model.js';
 import { h, clear, plural, fmtDay, fmtClock, fmtDur, DAYS_LONG } from './ui.js';
 import { openPassEditor, openSessionEditor } from './editors.js';
+import { cbNodes } from './icons.js';
 
 const STEP_DAYS = 30;
 let days = STEP_DAYS;
@@ -59,7 +60,7 @@ async function render() {
     const day = h('section', { class: 'pday' },
       h('header', { class: 'pday-head' },
         h('div', { class: 'pday-title' }, cap(fmtDay(ds)), h('span', { class: 'muted pday-wd' }, fmtDay(ds) === 'hoy' || fmtDay(ds) === 'ayer' ? ' · ' + DAYS_LONG[new Date(ds).getDay()] : '')),
-        h('div', { class: 'pday-sum num' }, plural(list.length, 'pase') + ' · ' + plural(pp, 'persona') + ' · ' + coins + ' 🪙 · ' + bills + ' 💵')));
+        h('div', { class: 'pday-sum num' }, plural(list.length, 'pase') + ' · ' + plural(pp, 'persona') + ' · ', cbNodes(coins, bills))));
     // Número de cada pase en el día (1, 2, 3… por orden de hora), aunque se enseñen al revés.
     const num = new Map(list.map((p, i) => [p.id, i + 1]));
     // Grupos por sesión: la más reciente arriba y, dentro, lo último tocado arriba.
@@ -81,7 +82,7 @@ async function render() {
         ? cap(s.slot) + ' · ' + fmtClock(s.startedAt) + '–' + (s.endedAt ? fmtClock(s.endedAt) : 'en marcha') + (s.endedAt ? ' · ' + fmtDur(s.endedAt - s.startedAt) : '')
         : 'Sin sesión';
       const sub = (s && s.placeId && places.get(s.placeId) ? placePath(s.placeId, places) + ' · ' : '') +
-        plural(gp.length, 'pase') + ' · ' + plural(gPeople, 'persona') + ' · ' + gCoins + ' 🪙 · ' + gBills + ' 💵';
+        plural(gp.length, 'pase') + ' · ' + plural(gPeople, 'persona') + ' · ';
       const body = h('div', { class: 'psess-body', hidden: !isOpen });
       const toggle = h('button', {
         class: 'psess-toggle', 'aria-expanded': String(isOpen),
@@ -97,7 +98,7 @@ async function render() {
         },
       },
       h('span', { class: 'psess-chev', 'aria-hidden': 'true' }, '▾'),
-      h('span', { class: 'psess-txt' }, h('span', { class: 'psess-title' }, title), h('span', { class: 'muted psess-sub' }, sub)));
+      h('span', { class: 'psess-txt' }, h('span', { class: 'psess-title' }, title), h('span', { class: 'muted psess-sub' }, sub, cbNodes(gCoins, gBills))));
       const head = h('div', { class: 'psess' + (isOpen ? '' : ' closed') }, toggle,
         s ? h('button', { class: 'psess-edit', 'aria-label': 'Editar la sesión', onclick: () => openSessionEditor(s.id) }, '✎') : null);
       for (const p of [...gp].reverse()) {
@@ -111,7 +112,7 @@ async function render() {
               (p.note ? ' · 📝' : ''))),
           h('span', { class: 'prow-count' },
             h('span', { class: 'prow-people num' }, String(people(p))),
-            h('span', { class: 'prow-cb num muted' }, p.coins + '🪙 ' + p.bills + '💵'))));
+            h('span', { class: 'prow-cb num muted' }, cbNodes(p.coins, p.bills, ' ')))));
       }
       day.append(h('div', { class: 'psess-group' }, head, body));
     }

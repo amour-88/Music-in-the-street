@@ -4,13 +4,15 @@
 //
 // Reglas:
 // - Sesión sin pases: la canción de apertura (isOpener).
-// - Cierre (kv 'autoClosing' === sesión, o dentro de prefs.auto.closeWindowMin minutos antes del final
+// - Cierre (kv 'autoClosing' de la sesión, pedido a mano, o dentro de prefs.auto.closeWindowMin minutos antes del final
 //   de la franja habitual en curso): las de cierre (isCloser) que falten, en su orden.
-// - En medio: nunca las de cierre; no repite hasta haber tocado las demás elegibles (o hasta que pase
+// - En medio: las de cierre solo si prefs.auto.closersInMiddle; la de apertura salvo si
+//   prefs.auto.openerInMiddle === false; no repite hasta haber tocado las demás elegibles (o hasta que pase
 //   prefs.auto.minRepeatMin si es > 0); nunca la misma que la anterior si hay alternativa; al azar,
 //   con algo más de peso a las que más personas dan por pase si prefs.auto.weightByResults.
 // - Lista propia activa (prefs.auto.activeOrderId): sigue esa lista, en ciclo, desde la última tocada.
-// - Excluidas hoy (prefs.auto.excluded con date de hoy) y saltadas (skip) no se proponen.
+// - Excluidas hoy (prefs.auto.excluded con date de hoy), las de nunca (prefs.auto.never) y saltadas
+//   (skip) no se proponen.
 // - Cuenta todo lo tocado en la sesión (también peticiones y elegidas, y el pase en marcha).
 import { getSongs, getOpenSession, passesOfSession, getPrefs, getKV, getAll, get, put, setAutoPrefs, uid } from './db.js';
 import { dayKey } from './model.js';
@@ -19,12 +21,32 @@ import { songResults } from './stats.js';
 const MIN = 60000;
 const AFTER_SLOT_MIN = 60; // tras el final de la franja se sigue en cierre durante este rato
 
+// Canciones que el automático no propone: las excluidas hoy y las de "nunca".
+export function autoExcluded(auto = {}, today = dayKey(Date.now())) {
+  return new Set([
+    ...(auto.excluded && auto.excluded.date === today ? auto.excluded.songIds || [] : []),
+    ...(auto.never || []),
+  ]);
+}
+
+// ¿Puede salir esta canción en medio (fuera de la apertura y del cierre)?
+export function middleOk(song, auto = {}) {
+  if (song.isCloser && !auto.closersInMiddle) return false;
+  if (song.isOpener && auto.openerInMiddle === false) return false;
+  return true;
+}
+
 function hm(str) { const [h, m] = String(str || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); }
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 
 // ¿Estamos en el cierre? Devuelve false, true (cierre pedido a mano) o {since} (cierre por hora).
+// kv 'autoClosing': {sessionId, since} (cierre pedido a mano a esa hora) o, de versiones viejas, el id.
+export function closingSessionId(v) { return v && typeof v === 'object' ? v.sessionId ?? null : v || null; }
+
 export function closingState({ prefs = {}, now = Date.now(), sessionId = null, autoClosing = null } = {}) {
-  if (sessionId && autoClosing && autoClosing === sessionId) return true;
+  if (sessionId && closingSessionId(autoClosing) === sessionId) {
+    return autoClosing && typeof autoClosing === 'object' && autoClosing.since != null ? { since: autoClosing.since } : true;
+  }
   const win = prefs.auto?.closeWindowMin ?? 10;
   if (!(win > 0)) return false;
   const d = new Date(now);
@@ -91,7 +113,7 @@ export function chooseNext({
 } = {}) {
   const auto = prefs.auto || {};
   const today = dayKey(now);
-  const excluded = new Set(auto.excluded && auto.excluded.date === today ? auto.excluded.songIds || [] : []);
+  const excluded = autoExcluded(auto, today);
   const eligible = songs.filter((s) => !s.archived && !excluded.has(s.id)).sort(byOrder);
   const eligibleIds = new Set(eligible.map((s) => s.id));
   const played = sessionPasses.filter((p) => p && p.songId).sort((a, b) => a.startedAt - b.startedAt);
@@ -123,7 +145,8 @@ export function chooseNext({
     }
 
     // 3. En medio
-    let cands = eligible.filter((s) => !s.isCloser && ok(s));
+    let cands = eligible.filter((s) => middleOk(s, auto) && ok(s));
+    if (!cands.length) cands = eligible.filter((s) => !s.isCloser && ok(s));
     if (!cands.length) cands = eligible.filter(ok);
     if (!cands.length) return null;
     const candIds = new Set(cands.map((s) => s.id));
@@ -226,6 +249,16 @@ async function renderAutoSettings(el, U) {
     const closers = h('div', { class: 'auto-list' },
       songs.map((s) => toggle(s.isCloser, (v) => setSongFlag(s.id, { isCloser: v }), s.name)));
 
+    // Nunca en el automático
+    const never = new Set(a.never || []);
+    const neverList = h('div', { class: 'auto-list' },
+      songs.map((s) => toggle(never.has(s.id), async (v) => {
+        const p = await getPrefs();
+        const cur = new Set(p.auto.never || []);
+        if (v) cur.add(s.id); else cur.delete(s.id);
+        await setAutoPrefs({ never: [...cur] });
+      }, s.name)));
+
     // Excluidas hoy
     const excl = h('div', { class: 'auto-list' },
       songs.map((s) => toggle(excluded.has(s.id), async (v) => {
@@ -325,9 +358,13 @@ async function renderAutoSettings(el, U) {
 
     el.append(
       h('p', { class: 'muted small' }, 'Con el modo automático encendido (en Tocar), la app te dice qué canción tocar después.'),
-      h('div', { class: 'field' }, h('label', {}, 'Canción de apertura'), opener),
+      h('div', { class: 'field' }, h('label', {}, 'Canción de apertura (la primera de cada sesión)'), opener),
+      h('div', { class: 'auto-sub' }, toggle(a.openerInMiddle !== false, (v) => setAutoPrefs({ openerInMiddle: v }), 'La de apertura también sale en medio, al azar con las demás')),
       h('div', { class: 'field-label' }, 'Canciones de cierre (para el final, en el orden del repertorio)'),
       closers,
+      h('div', { class: 'auto-sub' }, toggle(!!a.closersInMiddle, (v) => setAutoPrefs({ closersInMiddle: v }), 'Las de cierre también salen en medio, al azar con las demás')),
+      h('div', { class: 'field-label' }, 'Nunca en el automático (a mano las puedes tocar igual)'),
+      neverList,
       h('div', { class: 'field-label' }, 'Excluidas hoy (mañana vuelven solas)'),
       excl,
       h('div', { class: 'field auto-num' },

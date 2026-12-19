@@ -304,3 +304,14 @@ main#views {
 :root[data-theme="light"] .btn-danger { border-color: var(--danger); }
 :root[data-theme="light"] .card { border: 2px solid var(--surface-3); }
 :root[data-theme="light"] .input, :root[data-theme="light"] .chip { border: 2px solid var(--border); }
+
+/* Iconos propios de moneda y billete (js/icons.js): trazo del color del texto, a la altura de la letra. */
+.ico-money {
+  display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin-left: .12em;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.cb-item { white-space: nowrap; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

@@ -1,10 +1,10 @@
 // Pantalla Tocar (debajo del afinador): sesión, franja de lo tocado, modo automático,
-// pase en marcha con monedas y billetes, lista de canciones y mini notas de hoy.
-import { get, put, getSongs, getPrefs, setAutoPrefs, setPrefs, getKV, setKV, getOpenSession, passesOfSession, passesBetween, notesBetween, getAll } from './db.js';
+// pase en marcha con monedas y billetes y lista de canciones (los pases de hoy están en la pestaña Pases).
+import { get, put, getSongs, getPrefs, setAutoPrefs, setPrefs, getKV, setKV, getOpenSession, passesOfSession, passesBetween, getAll } from './db.js';
 import { on, emit } from './bus.js';
-import { people, dayNumbers, dayKey, dayRange, activeVersion, placePath } from './model.js';
+import { people, dayKey, dayRange, activeVersion, placePath } from './model.js';
 import {
-  h, clear, toast, confirmDialog, toggle, haptic, HAPTIC, bump, plural, fmtHMS, fmtClock, fmtMMSS, fmtAgo, fmtDate, fmtDur,
+  h, clear, toast, confirmDialog, toggle, haptic, HAPTIC, bump, plural, fmtHMS, fmtClock, fmtMMSS, fmtAgo, fmtDur,
 } from './ui.js';
 import {
   startSession, endSession, ensureSessionForPass, checkAutoClose, saveActivePass,
@@ -12,13 +12,14 @@ import {
 } from './session.js';
 import { openPlacePicker, getCurrentPlaceId, setCurrentPlaceId } from './places.js';
 import { openPassEditor, openNoteEditor, openSessionEditor } from './editors.js';
-import { proposeNext, isClosing } from './auto.js';
+import { proposeNext, isClosing, autoExcluded, closingSessionId } from './auto.js';
+import { moneyIcon, cbNodes, cbText } from './icons.js';
 import './notes.js';
 import './repertoire.js';
 
 const S = {
   prefs: null, songs: [], session: null, active: null,
-  sessPasses: [], todayPasses: [], todayNotes: [], places: new Map(), placeId: null,
+  sessPasses: [], todayPasses: [], places: new Map(), placeId: null,
   requestNext: false, proposal: null, proposalKey: '', skip: [], autoClosing: null,
   bumpPrev: null, busy: false, dockMin: false, lastMinute: -1, lastAutoCheck: 0,
 };
@@ -38,12 +39,12 @@ let prevQueue = Promise.resolve(); // toques en la franja "Anterior", de uno en 
 async function load() {
   const now = Date.now();
   const [from, to] = dayRange(dayKey(now));
-  const [prefs, songs, session, kvActive, todayPasses, todayNotes, placesArr, placeId, autoClosing] = await Promise.all([
+  const [prefs, songs, session, kvActive, todayPasses, placesArr, placeId, autoClosing] = await Promise.all([
     getPrefs(), getSongs(), getOpenSession(), getKV('activePass', null),
-    passesBetween(from, to), notesBetween(from, to), getAll('places'), getCurrentPlaceId(), getKV('autoClosing', null),
+    passesBetween(from, to), getAll('places'), getCurrentPlaceId(), getKV('autoClosing', null),
   ]);
   S.prefs = prefs; S.songs = songs; S.session = session;
-  S.todayPasses = todayPasses; S.todayNotes = todayNotes;
+  S.todayPasses = todayPasses;
   S.places = new Map(placesArr.map((p) => [p.id, p]));
   S.placeId = placeId; S.autoClosing = autoClosing;
   S.sessPasses = session ? await passesOfSession(session.id) : [];
@@ -61,24 +62,30 @@ async function refreshProposal() {
   const auto = S.prefs.auto || {};
   if (!auto.enabled) { S.proposal = null; S.proposalKey = ''; return; }
   const last = S.sessPasses[S.sessPasses.length - 1];
-  const skip = [...S.skip];
+  let skip = [...S.skip];
   if (S.active) skip.push(S.active.songId);
   const closing = !!S.session && isClosing({ sessionId: S.session.id, prefs: S.prefs, autoClosing: S.autoClosing });
-  const key = [S.session?.id, S.sessPasses.length, last?.id, last?.songId, skip.join(','), S.autoClosing, closing,
-    S.songs.map((s) => s.id).join(','), JSON.stringify(auto), S.prefs.sortLeastRecent].join('|');
+  // Todo lo que cambia la propuesta (y nada más: tocar el afinador o el tema no la cambia).
+  const keyOf = (sk) => [S.session?.id, S.sessPasses.length, last?.id, last?.songId, sk.join(','), JSON.stringify(S.autoClosing), closing,
+    dayKey(Date.now()), JSON.stringify(S.prefs.usualSlots || []),
+    S.songs.map((s) => s.id + (s.isOpener ? 'o' : '') + (s.isCloser ? 'c' : '')).join(','), JSON.stringify(auto), S.prefs.sortLeastRecent].join('|');
+  const key = keyOf(skip);
   if (key === S.proposalKey && S.songs.some((s) => s.id === S.proposal)) return;
   S.proposalKey = key;
   try {
     let id = await proposeNext({ sessionId: S.session?.id ?? null, skip });
-    if (!id && S.skip.length) { S.skip = []; id = await proposeNext({ sessionId: S.session?.id ?? null, skip: S.active ? [S.active.songId] : [] }); }
+    if (!id && S.skip.length) {
+      S.skip = []; skip = S.active ? [S.active.songId] : [];
+      S.proposalKey = keyOf(skip);
+      id = await proposeNext({ sessionId: S.session?.id ?? null, skip });
+    }
     // Filtro "Lo que llevo más sin tocar" con el automático puesto: la propuesta pasa a ser la que
     // más llevo sin tocar (sin apagar el automático ni empezar nada). Se respeta la apertura al
-    // empezar la sesión, las excluidas de hoy y las de final (en el cierre manda el cierre).
+    // empezar la sesión, las excluidas (hoy y nunca) y lo que puede salir en medio (en el cierre manda el cierre).
     if (id && S.prefs.sortLeastRecent) {
-      const today = dayKey(Date.now());
       id = leastRecentProposal(id, {
         songs: S.songs, sessionPasses: S.active ? [...S.sessPasses, S.active] : S.sessPasses,
-        excluded: auto.excluded?.date === today ? auto.excluded.songIds || [] : [], skip, hasActive: !!S.active,
+        excluded: [...autoExcluded(auto, dayKey(Date.now()))], skip, hasActive: !!S.active, auto, closing,
       });
     }
     S.proposal = id;
@@ -216,7 +223,7 @@ async function addToPrevNow(pass, kind) {
   haptic(kind === 'bill' ? HAPTIC.bill : HAPTIC.coin);
   S.bumpPrev = kind;
   await put('passes', fresh);
-  toast('+1 ' + (kind === 'bill' ? '💵' : '🪙') + ' a ' + fresh.songName + ' (' + fresh.coins + ' 🪙 · ' + fresh.bills + ' 💵)');
+  toast('+1 ' + (kind === 'bill' ? 'billete' : 'moneda') + ' a ' + fresh.songName + ' (' + cbText(fresh.coins, fresh.bills) + ')');
 }
 
 async function toggleSession() {
@@ -266,8 +273,8 @@ async function skipProposal() {
 
 async function toggleClosing() {
   if (!S.session) return;
-  const on = S.autoClosing === S.session.id;
-  await setKV('autoClosing', on ? null : S.session.id);
+  const on = closingSessionId(S.autoClosing) === S.session.id;
+  await setKV('autoClosing', on ? null : { sessionId: S.session.id, since: Date.now() });
   toast(on ? 'Cierre quitado' : 'Vamos al cierre: tocan las de para el final');
 }
 
@@ -319,14 +326,14 @@ function renderStrip() {
       h('span', { class: 'strip-time num' }, fmtClock(S.active.startedAt))));
   }
   if (prev) {
-    const cnt = h('span', { class: 'strip-cnt num' }, prev.coins + ' 🪙 · ' + prev.bills + ' 💵');
+    const cnt = h('span', { class: 'strip-cnt num' }, cbNodes(prev.coins, prev.bills));
     el.append(h('div', { class: 'strip-row prev' },
-      h('button', { class: 'strip-main', 'aria-label': 'Anterior: ' + prev.songName + ', ' + prev.coins + ' monedas y ' + prev.bills + ' billetes. Editar', onclick: () => openPassEditor(prev.id) },
+      h('button', { class: 'strip-main', 'aria-label': 'Anterior: ' + prev.songName + ', ' + cbText(prev.coins, prev.bills) + '. Editar', onclick: () => openPassEditor(prev.id) },
         h('span', { class: 'strip-k' }, 'Anterior · ', h('span', { class: 'num' }, fmtClock(prev.startedAt))),
         h('span', { class: 'strip-song' }, prev.songName),
         cnt),
-      h('button', { class: 'strip-add coin', 'aria-label': 'Sumar moneda al anterior', onclick: () => addToPrev(prev, 'coin') }, '🪙+'),
-      h('button', { class: 'strip-add bill', 'aria-label': 'Sumar billete al anterior', onclick: () => addToPrev(prev, 'bill') }, '💵+')));
+      h('button', { class: 'strip-add coin', 'aria-label': 'Sumar moneda al anterior', onclick: () => addToPrev(prev, 'coin') }, moneyIcon('coin'), '+'),
+      h('button', { class: 'strip-add bill', 'aria-label': 'Sumar billete al anterior', onclick: () => addToPrev(prev, 'bill') }, moneyIcon('bill'), '+')));
     if (S.bumpPrev) { const k = S.bumpPrev; requestAnimationFrame(() => { bump(cnt); bump(el.querySelector('.strip-add.' + k), 'flash'); }); }
   }
   if (before) {
@@ -381,42 +388,6 @@ function renderList() {
   }
 }
 
-function renderToday() {
-  const el = clear(R.today);
-  const nums = dayNumbers(S.todayPasses);
-  const items = [
-    ...S.todayPasses.map((p) => ({ t: p.startedAt, p })),
-    ...S.todayNotes.map((n) => ({ t: n.at, n })),
-  ].sort((a, b) => b.t - a.t);
-  const pp = S.todayPasses.reduce((a, p) => a + people(p), 0);
-  el.append(h('div', { class: 'section-title today-title' }, 'Hoy',
-    S.todayPasses.length ? h('span', { class: 'today-sum' }, ' · ' + plural(S.todayPasses.length, 'pase') + ' · ' + plural(pp, 'persona')) : null));
-  if (!items.length) { el.append(h('p', { class: 'empty' }, 'Aún no hay pases ni notas hoy.')); return; }
-  for (const it of items) {
-    if (it.p) {
-      const p = it.p;
-      const place = p.placeId && S.places.get(p.placeId) ? S.places.get(p.placeId).name : '';
-      el.append(h('button', { class: 'mini mini-pass', onclick: () => openPassEditor(p.id) },
-        h('span', { class: 'mini-num num' }, '#' + nums.get(p.id)),
-        h('span', { class: 'mini-main' },
-          h('span', { class: 'mini-song' }, p.songName, p.origin === 'request' ? ' 🙋' : p.origin === 'auto' ? ' 🤖' : ''),
-          h('span', { class: 'mini-sub muted' }, fmtDate(p.startedAt) + ' · ' + fmtClock(p.startedAt) + '–' + fmtClock(p.endedAt) + (place ? ' · ' + place : '')),
-          p.note ? h('span', { class: 'mini-text' }, p.note) : null),
-        h('span', { class: 'mini-count' },
-          h('span', { class: 'mini-people num' }, String(people(p))),
-          h('span', { class: 'mini-cb num' }, p.coins + '🪙 ' + p.bills + '💵'))));
-    } else {
-      const n = it.n;
-      el.append(h('button', { class: 'mini mini-note', onclick: () => openNoteEditor(n.id) },
-        h('span', { class: 'mini-num' }, '📝'),
-        h('span', { class: 'mini-main' },
-          h('span', { class: 'mini-sub muted' }, fmtClock(n.at)),
-          n.tags?.length ? h('span', { class: 'mini-tags' }, n.tags.map((t) => h('span', { class: 'tag' }, t))) : null,
-          n.text ? h('span', { class: 'mini-text' }, n.text) : null)));
-    }
-  }
-}
-
 function buildPanel() {
   const a = S.active;
   const coinNum = h('span', { class: 'big-num num' }, String(a.coins));
@@ -424,10 +395,10 @@ function buildPanel() {
   // Con texto, no solo el dibujo: cada toque es una persona que te da (con moneda o con billete).
   const coinBtn = h('button', { class: 'coin-btn', 'aria-label': 'Una persona con moneda' },
     h('span', { class: 'tap-label' }, h('b', {}, '1 persona'), ' · moneda'),
-    h('span', { class: 'tap-main' }, h('span', { class: 'coin-ico' }, '🪙'), coinNum));
+    h('span', { class: 'tap-main' }, h('span', { class: 'coin-ico' }, moneyIcon('coin')), coinNum));
   const billBtn = h('button', { class: 'bill-btn', 'aria-label': 'Una persona con billete' },
     h('span', { class: 'tap-label' }, h('b', {}, '1 persona'), ' · billete'),
-    h('span', { class: 'tap-main' }, h('span', { class: 'bill-ico' }, '💵'), billNum));
+    h('span', { class: 'tap-main' }, h('span', { class: 'bill-ico' }, moneyIcon('bill')), billNum));
   coinBtn.addEventListener('click', () => tap('coin', coinBtn));
   billBtn.addEventListener('click', () => tap('bill', billBtn));
   const countdown = h('div', { class: 'countdown num' }, '');
@@ -506,11 +477,11 @@ function paintDockPrev() {
   P.prevKey = key;
   clear(P.prevSlot);
   if (!prev) return;
-  const cnt = h('span', { class: 'dock-prev-cnt num' }, prev.coins + ' 🪙 · ' + prev.bills + ' 💵');
+  const cnt = h('span', { class: 'dock-prev-cnt num' }, cbNodes(prev.coins, prev.bills));
   const row = h('div', { class: 'dock-prev' },
     h('span', { class: 'dock-prev-txt' }, h('span', { class: 'dock-prev-k' }, 'Anterior: '), h('span', { class: 'dock-prev-song' }, prev.songName), ' ', cnt),
-    h('button', { class: 'strip-add coin dock-prev-add', 'aria-label': 'Sumar moneda al anterior: ' + prev.songName, onclick: () => addToPrev(prev, 'coin') }, '🪙+'),
-    h('button', { class: 'strip-add bill dock-prev-add', 'aria-label': 'Sumar billete al anterior: ' + prev.songName, onclick: () => addToPrev(prev, 'bill') }, '💵+'));
+    h('button', { class: 'strip-add coin dock-prev-add', 'aria-label': 'Sumar moneda al anterior: ' + prev.songName, onclick: () => addToPrev(prev, 'coin') }, moneyIcon('coin'), '+'),
+    h('button', { class: 'strip-add bill dock-prev-add', 'aria-label': 'Sumar billete al anterior: ' + prev.songName, onclick: () => addToPrev(prev, 'bill') }, moneyIcon('bill'), '+'));
   P.prevSlot.append(row);
   if (bumpKind) requestAnimationFrame(() => { bump(cnt); bump(row.querySelector('.dock-prev-add.' + bumpKind), 'flash'); });
 }
@@ -520,7 +491,7 @@ function updatePanel(kind) {
   const a = S.active;
   P.coinNum.textContent = String(a.coins);
   P.billNum.textContent = String(a.bills);
-  P.recount.textContent = a.coins + ' 🪙 · ' + a.bills + ' 💵';
+  clear(P.recount).append(...cbNodes(a.coins, a.bills));
   if (kind === 'coin') bump(P.coinNum);
   if (kind === 'bill') bump(P.billNum);
   if (kind) bump(P.recount);
@@ -578,7 +549,6 @@ function renderAll() {
   renderStrip();
   renderTools();
   renderList();
-  renderToday();
   renderDock();
   S.bumpPrev = null; // la animación del toque en "Anterior" ya se ha pintado (franja y panel)
 }
@@ -624,10 +594,9 @@ export async function mountPlay(el) {
     strip: h('div', { class: 'strip' }),
     tools: h('div', { class: 'song-tools chips' }),
     list: h('div', { class: 'song-list' }),
-    today: h('div', { class: 'today' }),
     dock: h('div', { class: 'dock', hidden: true }),
   };
-  R.root.append(R.sess, R.strip, R.tools, R.list, R.today, R.dock);
+  R.root.append(R.sess, R.strip, R.tools, R.list, R.dock);
   el.append(R.root);
   if ('ResizeObserver' in window) new ResizeObserver(() => requestAnimationFrame(emitDock)).observe(R.dock);
 
@@ -651,7 +620,7 @@ export async function mountPlay(el) {
     if (c.store === 'kv' && c.id === 'prefs') return; // llega también como 'prefs'
     scheduleReload();
   });
-  on('prefs', () => { S.proposalKey = ''; scheduleReload(); });
+  on('prefs', () => scheduleReload()); // la clave de la propuesta ya lleva los ajustes que la cambian
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { tick(); scheduleReload(); } });
   on('tick', (now) => tick(now));
 }

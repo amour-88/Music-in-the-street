@@ -1,6 +1,6 @@
 // Prueba del modo automático (chooseNext, lógica pura).
 // Ejecutar: node app/test/auto.test.mjs
-import { chooseNext, closingState } from '../js/auto.js';
+import { chooseNext, closingState, closingSessionId } from '../js/auto.js';
 
 let fails = 0; let checks = 0;
 function ok(cond, msg) { checks++; if (!cond) { fails++; console.log('FALLO: ' + msg); } }
@@ -159,6 +159,53 @@ for (const seed of [1, 2, 3, 4, 5]) {
   for (let i = 0; i < 3000; i++) { const id = chooseNext({ songs, sessionPasses: played, songStats, prefs, now: NOW, rng }); n[id] = (n[id] || 0) + 1; }
   ok(n.s6 > n.s0 * 1.2, `más peso a la que más da (${n.s6} frente a ${n.s0})`);
   ok(n.s6 < 3000 * 0.5, 'pero el peso es suave');
+}
+
+// 12. Apertura y cierre en medio, y "nunca"
+{
+  const run = (auto, seed = 3, n = 14) => {
+    const prefs = { ...basePrefs, auto: { ...basePrefs.auto, ...auto } };
+    const rng = rngSeed(seed); const pl = [];
+    for (let i = 0; i < n; i++) { const id = chooseNext({ songs, sessionPasses: pl, prefs, now: NOW, rng }); if (id == null) break; pl.push(pass(id)); }
+    return pl.map((p) => p.songId);
+  };
+  for (const seed of [1, 2, 3]) {
+    const ids = run({}, seed);
+    ok(ids[0] === 's1' && ids.slice(1).includes('s1'), 'semilla ' + seed + ': por defecto la de apertura vuelve a salir en medio');
+    const noOp = run({ openerInMiddle: false }, seed);
+    ok(noOp[0] === 's1' && !noOp.slice(1).includes('s1'), 'semilla ' + seed + ': apertura solo al principio si se quita de en medio');
+    const cl = run({ closersInMiddle: true }, seed, 9);
+    ok(cl.includes('s7') && cl.includes('s8'), 'semilla ' + seed + ': las de cierre salen en medio si se pide');
+    const nv = run({ never: ['s0', 's1'] }, seed);
+    ok(!nv.includes('s0') && !nv.includes('s1'), 'semilla ' + seed + ': las de "nunca" no salen, ni como apertura');
+  }
+  // Todo en "nunca" salvo las de cierre: propone las de cierre antes que nada
+  const prefs = { ...basePrefs, auto: { ...basePrefs.auto, never: MIDDLE } };
+  ok(['s7', 's8'].includes(chooseNext({ songs, sessionPasses: [pass('s7')], prefs, now: NOW, rng: rngSeed(1) })), 'si solo quedan las de cierre, propone una');
+  const all = { ...basePrefs, auto: { ...basePrefs.auto, never: songs.map((s) => s.id) } };
+  ok(chooseNext({ songs, sessionPasses: [], prefs: all, now: NOW }) === null, 'todas en "nunca": nada');
+  // Las excluidas de hoy siguen funcionando junto a las de "nunca"
+  const today = new Date(NOW); const k = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+  const both = run({ never: ['s0'], excluded: { date: k, songIds: ['s2'] } }, 4);
+  ok(!both.includes('s0') && !both.includes('s2'), 'nunca + excluidas hoy');
+}
+
+// 13. Cierre a mano con hora: tras tocar las de cierre no vuelve a empezar
+{
+  const since = t0 + 1;
+  const pl = [pass('s1'), pass('s0'), pass('s2')];
+  const ac = { sessionId: 'X', since };
+  const closing = closingState({ prefs: basePrefs, now: NOW, sessionId: 'X', autoClosing: ac });
+  ok(closing && closing.since === since, 'cierre a mano guarda la hora');
+  ok(closingState({ prefs: basePrefs, now: NOW, sessionId: 'X', autoClosing: 'X' }) === true, 'formato viejo (solo id) sigue valiendo');
+  ok(closingSessionId(ac) === 'X' && closingSessionId('X') === 'X' && closingSessionId(null) === null, 'closingSessionId');
+  const seq = [];
+  for (let i = 0; i < 5; i++) {
+    const id = chooseNext({ songs, sessionPasses: pl, prefs: basePrefs, now: NOW, closing, rng: rngSeed(i + 1) });
+    seq.push(id); pl.push(pass(id));
+  }
+  ok(seq[0] === 's7' && seq[1] === 's8', 'cierre: las dos de cierre en orden (' + seq.join(',') + ')');
+  ok(!seq.slice(2).includes('s7') && !seq.slice(2).includes('s8'), 'cierre: no vuelve a proponer las de cierre (' + seq.join(',') + ')');
 }
 
 // 11. Sin canciones
